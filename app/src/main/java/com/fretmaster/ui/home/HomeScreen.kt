@@ -1,15 +1,16 @@
 package com.fretmaster.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fretmaster.components.AnimatedBackground
@@ -23,24 +24,25 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepBlack)
+            .background(DeepBlack),
     ) {
         AnimatedBackground(modifier = Modifier.fillMaxSize())
 
-        androidx.compose.foundation.layout.Column(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .verticalScroll(rememberScrollState()),
         ) {
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(16.dp))
 
             NeonGuitarHero(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(280.dp),
+                    .height(440.dp),
             )
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(8.dp))
 
             features.forEach { feature ->
                 FeatureCard(
@@ -49,7 +51,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 )
             }
 
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(36.dp))
         }
     }
 }

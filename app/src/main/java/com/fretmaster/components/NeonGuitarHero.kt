@@ -6,15 +6,23 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,45 +95,73 @@ fun NeonGuitarHero(modifier: Modifier = Modifier) {
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp)
-                .align(Alignment.CenterStart),
+                .fillMaxWidth(0.58f)
+                .padding(start = 28.dp, top = 36.dp)
+                .align(Alignment.TopStart),
         ) {
-            Text(
-                text = "Fret",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontWeight = FontWeight.Black,
-                    fontSize = 48.sp,
-                    letterSpacing = (-1).sp,
-                    color = TextWhite,
-                ),
-            )
-            Text(
-                text = "Master",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontWeight = FontWeight.Black,
-                    fontSize = 48.sp,
-                    letterSpacing = (-1).sp,
-                    color = NeonPurple,
-                ),
-            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "Fret",
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        fontSize = 42.sp,
+                        letterSpacing = 0.sp,
+                        color = TextWhite,
+                    ),
+                )
+                Text(
+                    text = "Master",
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        fontSize = 42.sp,
+                        letterSpacing = 0.sp,
+                        color = NeonPurple,
+                    ),
+                )
+            }
             Text(
                 text = "MASTER THE GUITAR",
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.Medium,
                     fontSize = 13.sp,
                     letterSpacing = 4.sp,
-                    color = TextGray,
+                    color = Color(0xFFC5B8DD),
                 ),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(34.dp))
             Text(
                 text = "Your all-in-one companion\nto tune, learn and\nbecome a better guitarist.",
-                style = MaterialTheme.typography.bodyMedium.copy(
+                style = MaterialTheme.typography.bodyLarge.copy(
                     color = TextGray,
-                    lineHeight = 20.sp,
+                    lineHeight = 24.sp,
                 ),
             )
+            Spacer(Modifier.height(28.dp))
+            Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                color = NeonPurple.copy(alpha = 0.16f),
+                border = BorderStroke(1.5.dp, NeonPurple.copy(alpha = 0.95f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GraphicEq,
+                        contentDescription = null,
+                        tint = Color(0xFFE2BDFF),
+                        modifier = Modifier.size(25.dp),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Let's Play",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextWhite,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                }
+            }
         }
     }
 }
@@ -439,3 +475,4 @@ private data class StreakData(
     val width: Float,
     val color: Color,
 )
+
