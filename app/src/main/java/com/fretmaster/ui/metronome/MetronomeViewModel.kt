@@ -1,15 +1,21 @@
 package com.fretmaster.ui.metronome
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.MetronomeEngine
 import com.fretmaster.data.model.ClickSound
 import com.fretmaster.data.model.MetronomePreset
 import com.fretmaster.data.model.Subdivision
 import com.fretmaster.data.model.TimeSignature
+import com.fretmaster.data.repository.PresetStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class MetronomeUiState(
     val bpm: Int = 120,
@@ -19,48 +25,41 @@ data class MetronomeUiState(
     val clickSound: ClickSound = ClickSound.WOOD_BLOCK,
     val accentVolume: Float = 1.0f,
     val regularVolume: Float = 0.7f,
+    val hapticOnAccent: Boolean = true,
     val currentMeasure: Int = 0,
     val currentBeat: Int = 0,
     val totalBeats: Int = 4,
     val isAccent: Boolean = false,
     val tapTempoBuffer: List<Long> = emptyList(),
     val presetName: String = "",
+    val presets: List<MetronomePreset> = emptyList(),
+    val showPresets: Boolean = false,
     val showTimeSignaturePicker: Boolean = false,
     val showSubdivisionPicker: Boolean = false,
     val showSoundPicker: Boolean = false,
 )
 
-class MetronomeViewModel : ViewModel() {
+class MetronomeViewModel(private val presetStore: PresetStore) : ViewModel() {
 
     private val engine = MetronomeEngine()
 
-    private val _state = MutableStateFlow(MetronomeUiState())
+    private val _state = MutableStateFlow(MetronomeUiState(presets = presetStore.load()))
     val state: StateFlow<MetronomeUiState> = _state.asStateFlow()
 
     init {
-        observeEngine()
-    }
-
-    private fun observeEngine() {
-        // Observe engine state in a coroutine-like way
-        Thread {
-            while (true) {
-                val beat = engine.currentBeat.value
-                val playing = engine.isPlaying.value
-                _state.update {
-                    it.copy(
-                        currentMeasure = beat.measure,
-                        currentBeat = beat.beat,
-                        totalBeats = beat.totalBeats,
-                        isAccent = beat.isAccent,
-                        isPlaying = playing,
-                    )
+        viewModelScope.launch {
+            combine(engine.currentBeat, engine.isPlaying) { beat, playing -> beat to playing }
+                .collect { (beat, playing) ->
+                    _state.update {
+                        it.copy(
+                            currentMeasure = beat.measure,
+                            currentBeat = beat.beat,
+                            totalBeats = if (beat.totalBeats > 0) beat.totalBeats else it.timeSignature.beats,
+                            isAccent = beat.isAccent,
+                            isPlaying = playing,
+                        )
+                    }
                 }
-                Thread.sleep(30)
-            }
-        }.apply {
-            isDaemon = true
-            start()
         }
     }
 
@@ -69,7 +68,14 @@ class MetronomeViewModel : ViewModel() {
         if (s.isPlaying) {
             engine.stop()
         } else {
-            engine.start(s.bpm, s.timeSignature, s.clickSound, s.accentVolume, s.regularVolume)
+            engine.start(
+                bpm = s.bpm,
+                timeSignature = s.timeSignature,
+                subdivision = s.subdivision,
+                clickSound = s.clickSound,
+                accentVolume = s.accentVolume,
+                regularVolume = s.regularVolume,
+            )
         }
     }
 
@@ -80,7 +86,7 @@ class MetronomeViewModel : ViewModel() {
     fun setBpm(bpm: Int) {
         val clamped = bpm.coerceIn(20, 300)
         _state.update { it.copy(bpm = clamped) }
-        restartIfPlaying()
+        pushToEngine()
     }
 
     fun incrementBpm() = setBpm(_state.value.bpm + 1)
@@ -89,38 +95,46 @@ class MetronomeViewModel : ViewModel() {
 
     fun setTimeSignature(ts: TimeSignature) {
         _state.update { it.copy(timeSignature = ts, showTimeSignaturePicker = false) }
-        restartIfPlaying()
+        pushToEngine()
     }
 
     fun setSubdivision(sd: Subdivision) {
         _state.update { it.copy(subdivision = sd, showSubdivisionPicker = false) }
+        pushToEngine()
     }
 
     fun setClickSound(sound: ClickSound) {
         _state.update { it.copy(clickSound = sound, showSoundPicker = false) }
-        restartIfPlaying()
+        pushToEngine()
     }
 
     fun setAccentVolume(v: Float) {
-        _state.update { it.copy(accentVolume = v) }
-        restartIfPlaying()
+        _state.update { it.copy(accentVolume = v.coerceIn(0f, 1f)) }
+        pushToEngine()
     }
 
     fun setRegularVolume(v: Float) {
-        _state.update { it.copy(regularVolume = v) }
-        restartIfPlaying()
+        _state.update { it.copy(regularVolume = v.coerceIn(0f, 1f)) }
+        pushToEngine()
+    }
+
+    fun setHaptic(enabled: Boolean) {
+        _state.update { it.copy(hapticOnAccent = enabled) }
     }
 
     fun tapTempo() {
         val now = System.currentTimeMillis()
-        _state.update { it.copy(tapTempoBuffer = (it.tapTempoBuffer + now).takeLast(5)) }
+        _state.update {
+            // Taps older than two seconds are ignored so a new tapping session starts clean.
+            val recent = it.tapTempoBuffer.filter { time -> now - time <= TAP_TIMEOUT_MS }
+            it.copy(tapTempoBuffer = (recent + now).takeLast(5))
+        }
         val buffer = _state.value.tapTempoBuffer
         if (buffer.size >= 4) {
             val intervals = buffer.zipWithNext { a, b -> b - a }
-            if (intervals.all { it > 100 }) {
+            if (intervals.all { it in 150..2000 }) {
                 val avgInterval = intervals.average()
-                val bpm = (60_000.0 / avgInterval).toInt().coerceIn(20, 300)
-                setBpm(bpm)
+                setBpm((60_000.0 / avgInterval).toInt().coerceIn(20, 300))
             }
         }
     }
@@ -134,22 +148,45 @@ class MetronomeViewModel : ViewModel() {
                 clickSound = preset.clickSound,
                 accentVolume = preset.accentVolume,
                 regularVolume = preset.regularVolume,
+                hapticOnAccent = preset.hapticOnAccent,
+                presetName = preset.name,
+                showPresets = false,
             )
         }
-        restartIfPlaying()
+        pushToEngine()
     }
 
-    fun currentPreset(): MetronomePreset {
-        val s = _state.value
-        return MetronomePreset(
-            name = s.presetName.ifEmpty { "Custom" },
-            bpm = s.bpm,
-            timeSignature = s.timeSignature,
-            subdivision = s.subdivision,
-            clickSound = s.clickSound,
-            accentVolume = s.accentVolume,
-            regularVolume = s.regularVolume,
+    fun savePreset(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val preset = MetronomePreset(
+            name = trimmed,
+            bpm = _state.value.bpm,
+            timeSignature = _state.value.timeSignature,
+            subdivision = _state.value.subdivision,
+            clickSound = _state.value.clickSound,
+            accentVolume = _state.value.accentVolume,
+            regularVolume = _state.value.regularVolume,
+            hapticOnAccent = _state.value.hapticOnAccent,
         )
+        val updated = (_state.value.presets.filterNot { it.name.equals(trimmed, ignoreCase = true) } + preset)
+            .sortedBy { it.name.lowercase() }
+        presetStore.save(updated)
+        _state.update { it.copy(presets = updated, presetName = trimmed) }
+    }
+
+    fun deletePreset(name: String) {
+        val updated = _state.value.presets.filterNot { it.name == name }
+        presetStore.save(updated)
+        _state.update { it.copy(presets = updated) }
+    }
+
+    fun showPresets() {
+        _state.update { it.copy(showPresets = true) }
+    }
+
+    fun hidePresets() {
+        _state.update { it.copy(showPresets = false) }
     }
 
     fun toggleTimeSignaturePicker() {
@@ -164,16 +201,33 @@ class MetronomeViewModel : ViewModel() {
         _state.update { it.copy(showSoundPicker = !it.showSoundPicker) }
     }
 
-    private fun restartIfPlaying() {
-        if (_state.value.isPlaying) {
-            val s = _state.value
-            engine.stop()
-            engine.start(s.bpm, s.timeSignature, s.clickSound, s.accentVolume, s.regularVolume)
+    private fun pushToEngine() {
+        val s = _state.value
+        if (s.isPlaying) {
+            engine.update(
+                bpm = s.bpm,
+                timeSignature = s.timeSignature,
+                subdivision = s.subdivision,
+                clickSound = s.clickSound,
+                accentVolume = s.accentVolume,
+                regularVolume = s.regularVolume,
+            )
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        engine.stop()
+        engine.release()
+    }
+
+    class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return MetronomeViewModel(PresetStore(app)) as T
+        }
+    }
+
+    private companion object {
+        const val TAP_TIMEOUT_MS = 2000L
     }
 }

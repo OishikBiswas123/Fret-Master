@@ -23,28 +23,33 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.audio.TunerStatus
 import com.fretmaster.components.PermissionRationaleDialog
+import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioHeroPanel
 import com.fretmaster.components.StudioPanel
 import com.fretmaster.components.StudioScreen
@@ -67,9 +72,24 @@ import kotlin.math.sin
 fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     val micPermission = rememberMicPermission()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Never keep the microphone open while the app is in the background.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.stopTuner()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     if (micPermission.showRationale) {
-        PermissionRationaleDialog(onDismiss = { micPermission.dismissRationale() }, onRequestAgain = { micPermission.requestPermission() })
+        PermissionRationaleDialog(
+            permanentlyDenied = micPermission.isPermanentlyDenied,
+            onDismiss = { micPermission.dismissRationale() },
+            onRequestAgain = { micPermission.requestPermission() },
+            onOpenSettings = micPermission.openSettings,
+        )
     }
 
     StudioScreen(
@@ -78,8 +98,8 @@ fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
         accent = FretGreen,
         onBack = onBack,
         actions = {
-            FilterChip(selected = state.mode == TunerMode.AUTO, onClick = { viewModel.setMode(TunerMode.AUTO) }, label = { Text("Auto") })
-            FilterChip(selected = state.mode == TunerMode.MANUAL, onClick = { viewModel.setMode(TunerMode.MANUAL) }, label = { Text("Manual") })
+            StudioChip(selected = state.mode == TunerMode.AUTO, onClick = { viewModel.setMode(TunerMode.AUTO) }, label = "Auto", accent = FretGreen)
+            StudioChip(selected = state.mode == TunerMode.MANUAL, onClick = { viewModel.setMode(TunerMode.MANUAL) }, label = "Manual", accent = FretGreen)
         },
     ) { padding ->
         val reading = state.reading
@@ -107,7 +127,7 @@ fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
             StudioHeroPanel("Precision tuner", "Pick a string or let FretMaster detect it while you play.", Icons.Default.GraphicEq, FretGreen)
 
             StudioPanel(accent = FretGreen) {
-                TunerMeter(cents = reading?.cents ?: 0f, modifier = Modifier.fillMaxWidth().aspectRatio(1.35f))
+                TunerMeter(cents = reading?.cents ?: 0f, modifier = Modifier.fillMaxWidth().aspectRatio(1.55f))
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = reading?.noteName ?: "--",
@@ -115,10 +135,31 @@ fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Text(
-                    text = if (reading != null) "%.1f Hz".format(reading.frequency) else statusText,
+                    text = statusText,
                     style = MaterialTheme.typography.titleMedium.copy(color = statusColor, fontWeight = FontWeight.Bold),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (reading != null) {
+                        val sign = if (reading.cents >= 0) "+" else ""
+                        "%.1f Hz  ·  %s%.0f cents".format(reading.frequency, sign, reading.cents)
+                    } else {
+                        "Play a single string and hold it"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
+
+            if (state.error.isNotBlank()) {
+                StudioPanel(accent = MaterialTheme.colorScheme.error) {
+                    Text(
+                        text = state.error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,44 +204,86 @@ fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
 
 @Composable
 private fun TunerMeter(cents: Float, modifier: Modifier = Modifier) {
-    val needleAngle by animateFloatAsState(targetValue = (cents / 50f) * 58f, animationSpec = tween(100), label = "needle")
+    val needleAngle by animateFloatAsState(
+        targetValue = (cents / 50f).coerceIn(-1f, 1f) * 58f,
+        animationSpec = tween(120),
+        label = "needle",
+    )
+    val needleColor = when {
+        kotlin.math.abs(cents) <= 3f -> FretGreen
+        kotlin.math.abs(cents) <= 10f -> BrassGold
+        else -> Color(0xFFE56B6F)
+    }
+
     Surface(shape = StudioShape, color = CardSurface.copy(alpha = 0.48f), border = BorderStroke(1.dp, StrokeSubtle)) {
         Box(modifier = modifier.padding(10.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val centerX = size.width / 2
-                val centerY = size.height * 0.78f
-                val radius = size.width * 0.40f
-                val arcStartAngle = 122f
-                val arcSweepAngle = 116f
+                val centerX = size.width / 2f
+                val centerY = size.height * 0.86f
+                val radius = minOf(size.width * 0.42f, size.height * 0.72f)
+                val arcStart = 210f
+                val arcSweep = 120f
+                val stroke = 10.dp.toPx()
+
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(ElectricBlue, FretGreen, BrassGold, ElectricBlue), Offset(centerX, centerY)),
-                    startAngle = arcStartAngle,
-                    sweepAngle = arcSweepAngle,
+                    color = StrokeSubtle,
+                    startAngle = arcStart,
+                    sweepAngle = arcSweep,
                     useCenter = false,
                     topLeft = Offset(centerX - radius, centerY - radius),
-                    size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
-                    style = Stroke(width = 8f),
+                    size = Size(radius * 2, radius * 2),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
-                for (i in 0 until 13) {
-                    val angle = Math.toRadians((arcStartAngle + (arcSweepAngle * i / 12)).toDouble())
-                    val tickR1 = radius - if (i == 6) 22f else 12f
-                    val outerR = radius + 2f
+                drawArc(
+                    color = FretGreen.copy(alpha = 0.34f),
+                    startAngle = 260f,
+                    sweepAngle = 20f,
+                    useCenter = false,
+                    topLeft = Offset(centerX - radius, centerY - radius),
+                    size = Size(radius * 2, radius * 2),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+
+                for (i in 0..12) {
+                    val angle = Math.toRadians((arcStart + arcSweep * i / 12f).toDouble())
+                    val major = i == 6
+                    val inner = radius - if (major) 30.dp.toPx() else 20.dp.toPx()
+                    val outer = radius - stroke * 0.7f
                     drawLine(
-                        color = if (i == 6) FretGreen else TextGray.copy(alpha = 0.62f),
-                        start = Offset(centerX + (tickR1 * cos(angle)).toFloat(), centerY + (tickR1 * sin(angle)).toFloat()),
-                        end = Offset(centerX + (outerR * cos(angle)).toFloat(), centerY + (outerR * sin(angle)).toFloat()),
-                        strokeWidth = if (i == 6) 4f else 2f,
+                        color = if (major) FretGreen else TextGray.copy(alpha = 0.55f),
+                        start = Offset(
+                            centerX + inner * cos(angle).toFloat(),
+                            centerY + inner * sin(angle).toFloat(),
+                        ),
+                        end = Offset(
+                            centerX + outer * cos(angle).toFloat(),
+                            centerY + outer * sin(angle).toFloat(),
+                        ),
+                        strokeWidth = if (major) 2.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round,
                     )
                 }
-                val needleColor = when {
-                    kotlin.math.abs(cents) <= 3f -> FretGreen
-                    kotlin.math.abs(cents) <= 10f -> BrassGold
-                    else -> Color(0xFFE56B6F)
-                }
+
                 rotate(degrees = needleAngle, pivot = Offset(centerX, centerY)) {
-                    drawLine(needleColor, Offset(centerX, centerY - radius * 0.08f), Offset(centerX, centerY - radius * 0.84f), strokeWidth = 5f)
-                    drawCircle(needleColor, radius = 9f, center = Offset(centerX, centerY))
+                    drawLine(
+                        color = needleColor.copy(alpha = 0.20f),
+                        start = Offset(centerX, centerY),
+                        end = Offset(centerX, centerY - radius * 0.82f),
+                        strokeWidth = 12.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = needleColor,
+                        start = Offset(centerX, centerY - radius * 0.06f),
+                        end = Offset(centerX, centerY - radius * 0.80f),
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
                 }
+
+                drawCircle(needleColor.copy(alpha = 0.22f), radius = 14.dp.toPx(), center = Offset(centerX, centerY))
+                drawCircle(CardSurface, radius = 10.dp.toPx(), center = Offset(centerX, centerY))
+                drawCircle(needleColor, radius = 6.dp.toPx(), center = Offset(centerX, centerY))
             }
         }
     }

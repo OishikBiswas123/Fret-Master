@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.fretmaster"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.fretmaster"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
     }
@@ -67,5 +67,6 @@ dependencies {
     implementation(libs.compose.ui.googlefonts)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
 }

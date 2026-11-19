@@ -20,23 +20,24 @@ data class TunerReading(
 fun computeTunerReading(
     frequency: Float,
     targetString: GuitarStringDef?,
+    centsOverride: Float? = null,
 ): TunerReading {
     val midi = 12.0 * Math.log(frequency.toDouble() / 440.0) / Math.log(2.0) + 69.0
     val target = targetString ?: resolveNearestString(frequency)
     val targetFreq = target.frequency
-    val cents = (1200.0 * Math.log(frequency.toDouble() / targetFreq.toDouble()) / Math.log(2.0)).toFloat()
-    val clampedCents = cents.coerceIn(-50f, 50f)
+    val rawCents = (1200.0 * Math.log(frequency.toDouble() / targetFreq.toDouble()) / Math.log(2.0)).toFloat()
+    val cents = (centsOverride ?: rawCents).coerceIn(-50f, 50f)
 
     val noteNames = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-    val midiRounded = (midi + 0.5).toInt()
-    val noteName = "${noteNames[midiRounded % 12]}"
+    val midiRounded = Math.round(midi).toInt()
+    val noteName = "${noteNames[((midiRounded % 12) + 12) % 12]}"
 
     return TunerReading(
         frequency = frequency,
         midi = midi,
-        cents = clampedCents,
-        status = getStatus(clampedCents),
-        colorBand = getColorBand(clampedCents),
+        cents = cents,
+        status = getStatus(cents),
+        colorBand = getColorBand(cents),
         targetString = target,
         noteName = noteName,
     )

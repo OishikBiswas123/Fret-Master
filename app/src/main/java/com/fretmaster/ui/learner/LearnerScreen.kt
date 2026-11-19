@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.components.ChordDiagram
+import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioHeroPanel
 import com.fretmaster.components.StudioPanel
 import com.fretmaster.components.StudioScreen
@@ -81,8 +81,10 @@ private fun BrowseContent(
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StudioHeroPanel("Chord library", "Browse familiar shapes, study fingerings, and hear each voicing.", Icons.Default.LibraryMusic, BrassGold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 10.dp)) {
-            item { FilterChip(selected = state.selectedCategory == "All", onClick = { onSelectCategory("All") }, label = { Text("All") }) }
-            items(state.categories) { cat -> FilterChip(selected = state.selectedCategory == cat.name, onClick = { onSelectCategory(cat.name) }, label = { Text(cat.name) }) }
+            item { StudioChip(selected = state.selectedCategory == "All", onClick = { onSelectCategory("All") }, label = "All", accent = BrassGold) }
+            items(state.categories) { cat ->
+                StudioChip(selected = state.selectedCategory == cat.name, onClick = { onSelectCategory(cat.name) }, label = cat.name, accent = BrassGold)
+            }
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),

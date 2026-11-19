@@ -9,6 +9,7 @@ navigation-compose = "2.8.0"
 sqldelight = "2.0.2"
 androidx-datastore = "1.1.1"
 coil = "2.7.0"
+junit = "4.13.2"
 
 
 [libraries]
@@ -30,6 +31,7 @@ sqldelight-coroutines = { group = "app.cash.sqldelight", name = "coroutines-exte
 compose-ui-googlefonts = { group = "androidx.compose.ui", name = "ui-text-google-fonts" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 coil-gif = { group = "io.coil-kt", name = "coil-gif", version.ref = "coil" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

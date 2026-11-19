@@ -20,9 +20,13 @@ val voiceTypes = listOf(
 )
 
 fun classifyVoiceType(lowMidi: Int, highMidi: Int): VoiceType? {
-    return voiceTypes.minByOrNull { vt ->
-        val lowDiff = (vt.minMidi - lowMidi).coerceAtLeast(0)
-        val highDiff = (highMidi - vt.maxMidi).coerceAtLeast(0)
-        lowDiff + highDiff
+    if (highMidi < lowMidi) return null
+    val userCenter = (lowMidi + highMidi) / 2f
+    // Prefer the range that overlaps the singer's range the most; break ties by
+    // how close the two ranges' centres are.
+    return voiceTypes.maxByOrNull { vt ->
+        val overlap = (minOf(vt.maxMidi, highMidi) - maxOf(vt.minMidi, lowMidi) + 1).coerceAtLeast(0)
+        val centerDistance = kotlin.math.abs((vt.minMidi + vt.maxMidi) / 2f - userCenter)
+        overlap * 2f - centerDistance
     }
 }

@@ -15,14 +15,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,12 +39,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
 import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
+import com.fretmaster.ui.theme.TextDimGray
 import com.fretmaster.ui.theme.TextGray
 import com.fretmaster.ui.theme.TextWhite
 
@@ -52,6 +61,7 @@ fun StudioScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Box(
@@ -62,11 +72,15 @@ fun StudioScreen(
         AnimatedBackground(Modifier.fillMaxSize())
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = {
+                if (snackbarHostState != null) SnackbarHost(hostState = snackbarHostState)
+            },
             topBar = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp, start = 12.dp, end = 12.dp),
+                        .statusBarsPadding()
+                        .padding(top = 10.dp, start = 12.dp, end = 12.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -204,4 +218,78 @@ fun StudioPillButton(
         }
         Text(text, color = TextWhite, style = MaterialTheme.typography.labelLarge)
     }
+}
+
+@Composable
+fun StudioTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = 8,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = label?.let { { Text(it) } },
+        placeholder = placeholder?.let { { Text(it, color = TextDimGray) } },
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        textStyle = textStyle.copy(color = TextWhite),
+        shape = StudioSmallShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = TextWhite,
+            unfocusedTextColor = TextWhite,
+            focusedBorderColor = accent,
+            unfocusedBorderColor = StrokeSubtle,
+            focusedLabelColor = accent,
+            unfocusedLabelColor = TextGray,
+            cursorColor = accent,
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+        ),
+    )
+}
+
+@Composable
+fun StudioChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = if (selected) accent else TextGray,
+                ),
+            )
+        },
+        modifier = modifier,
+        shape = StudioSmallShape,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = RaisedSurface.copy(alpha = 0.55f),
+            labelColor = TextGray,
+            selectedContainerColor = accent.copy(alpha = 0.18f),
+            selectedLabelColor = accent,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = StrokeSubtle,
+            selectedBorderColor = accent.copy(alpha = 0.55f),
+        ),
+    )
 }

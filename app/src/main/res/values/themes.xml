@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.FretMaster" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.FretMaster.Base" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/deep_black</item>
+        <item name="android:colorBackground">@color/deep_black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <style name="Theme.FretMaster" parent="Theme.FretMaster.Base" />
 </resources>
