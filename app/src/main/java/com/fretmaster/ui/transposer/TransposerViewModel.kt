@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
 import com.fretmaster.data.db.Song
+import com.fretmaster.data.repository.DraftStore
 import com.fretmaster.data.repository.SongRepository
+import com.fretmaster.data.repository.TransposerDraft
 import com.fretmaster.music.Notation
 import com.fretmaster.music.chromaticRoots
 import com.fretmaster.music.detectPrefersFlats
@@ -18,6 +20,8 @@ import com.fretmaster.music.suggestedCapo
 import com.fretmaster.music.transposeNote
 import com.fretmaster.music.transposeText
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,13 +73,39 @@ data class TransposerState(
     val availableKeys: List<String> get() = chromaticRoots(prefersFlats)
 }
 
-class TransposerViewModel(private val repository: SongRepository) : ViewModel() {
+class TransposerViewModel(
+    private val repository: SongRepository,
+    private val draftStore: DraftStore,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(TransposerState())
     val state: StateFlow<TransposerState> = _state.asStateFlow()
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
+
+    private var draftJob: Job? = null
+
+    init {
+        draftStore.load()?.let { draft ->
+            _state.value = TransposerState(
+                inputText = draft.text,
+                offset = draft.offset,
+                notation = draft.notation,
+                currentSongId = draft.songId,
+                currentTitle = draft.title,
+            )
+            // The song may have been deleted while the app was closed.
+            draft.songId?.let { id ->
+                viewModelScope.launch {
+                    if (repository.getSongById(id) == null) {
+                        _state.update { it.copy(currentSongId = null, currentTitle = "") }
+                        persistDraft()
+                    }
+                }
+            }
+        }
+    }
 
     fun loadSongs() {
         viewModelScope.launch {
@@ -86,10 +116,12 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
 
     fun updateInput(text: String) {
         _state.update { it.copy(inputText = text) }
+        persistDraft()
     }
 
     fun setOffset(offset: Int) {
         _state.update { it.copy(offset = offset.coerceIn(-6, 6)) }
+        persistDraft()
     }
 
     fun incrementOffset() = setOffset(_state.value.offset + 1)
@@ -100,6 +132,7 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
 
     fun setNotation(notation: Notation) {
         _state.update { it.copy(notation = notation) }
+        persistDraft()
     }
 
     fun setTargetKey(target: String) {
@@ -115,6 +148,8 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
         _state.update {
             it.copy(inputText = "", currentSongId = null, currentTitle = "", offset = 0)
         }
+        draftJob?.cancel()
+        draftStore.clear()
     }
 
     fun loadExample() {
@@ -127,6 +162,7 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
                 currentTitle = "",
             )
         }
+        persistDraft()
     }
 
     fun showSaveDialog() {
@@ -188,6 +224,7 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
                 }
                 _messages.send("Song updated")
             }
+            persistDraft()
             loadSongs()
         }
     }
@@ -204,6 +241,7 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
                 showLibrary = false,
             )
         }
+        persistDraft()
     }
 
     fun renameSong(song: Song, title: String) {
@@ -218,6 +256,7 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
             )
             if (_state.value.currentSongId == song.id) {
                 _state.update { it.copy(currentTitle = title.trim()) }
+                persistDraft()
             }
             loadSongs()
             _messages.send("Song renamed")
@@ -230,6 +269,7 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
             repository.deleteSong(song.id)
             if (_state.value.currentSongId == song.id) {
                 _state.update { it.copy(currentSongId = null, currentTitle = "") }
+                persistDraft()
             }
             _state.update { it.copy(pendingDelete = null) }
             loadSongs()
@@ -237,10 +277,44 @@ class TransposerViewModel(private val repository: SongRepository) : ViewModel() 
         }
     }
 
+    private fun persistDraft() {
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            delay(350)
+            writeDraftNow()
+        }
+    }
+
+    private fun writeDraftNow() {
+        val s = _state.value
+        if (s.inputText.isBlank()) {
+            draftStore.clear()
+        } else {
+            draftStore.save(
+                TransposerDraft(
+                    text = s.inputText,
+                    offset = s.offset,
+                    notation = s.notation,
+                    songId = s.currentSongId,
+                    title = s.currentTitle,
+                )
+            )
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        draftJob?.cancel()
+        writeDraftNow()
+    }
+
     class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return TransposerViewModel(SongRepository(app.dbHelper)) as T
+            return TransposerViewModel(
+                repository = SongRepository(app.dbHelper),
+                draftStore = DraftStore(app),
+            ) as T
         }
     }
 }

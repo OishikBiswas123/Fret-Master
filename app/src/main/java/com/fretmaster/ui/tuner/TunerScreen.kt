@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.TunerStatus
 import com.fretmaster.components.PermissionRationaleDialog
 import com.fretmaster.components.StudioChip
@@ -69,7 +71,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
+fun TunerScreen(
+    onBack: () -> Unit,
+    viewModel: TunerViewModel = viewModel(
+        factory = TunerViewModel.Factory(LocalContext.current.applicationContext as FretMasterApp),
+    ),
+) {
     val state by viewModel.state.collectAsState()
     val micPermission = rememberMicPermission()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -107,7 +114,7 @@ fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
             TunerStatus.IN_TUNE -> "In Tune"
             TunerStatus.LOW -> "Too Low"
             TunerStatus.HIGH -> "Too High"
-            TunerStatus.LISTENING, null -> "Listening"
+            TunerStatus.LISTENING, null -> if (state.isListening) "Listening" else "Ready"
         }
         val statusColor = when (reading?.status) {
             TunerStatus.IN_TUNE -> FretGreen
@@ -143,7 +150,8 @@ fun TunerScreen(onBack: () -> Unit, viewModel: TunerViewModel = viewModel()) {
                 Text(
                     text = if (reading != null) {
                         val sign = if (reading.cents >= 0) "+" else ""
-                        "%.1f Hz  ·  %s%.0f cents".format(reading.frequency, sign, reading.cents)
+                        val calibration = if (state.a4 != 440f) "  ·  A4 %.0f Hz".format(state.a4) else ""
+                        "%.1f Hz  ·  %s%.0f cents%s".format(reading.frequency, sign, reading.cents, calibration)
                     } else {
                         "Play a single string and hold it"
                     },

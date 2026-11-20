@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,8 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -34,11 +39,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fretmaster.FretMasterApp
 import com.fretmaster.components.ChordDiagram
 import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioHeroPanel
@@ -46,26 +54,58 @@ import com.fretmaster.components.StudioPanel
 import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioShape
 import com.fretmaster.components.StudioSmallShape
+import com.fretmaster.components.StudioTextField
 import com.fretmaster.data.model.ChordShape
 import com.fretmaster.ui.theme.BrassGold
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.ElectricBlue
+import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
 import com.fretmaster.ui.theme.TextGray
 import com.fretmaster.ui.theme.TextWhite
 
 @Composable
-fun LearnerScreen(onBack: () -> Unit, viewModel: LearnerViewModel = viewModel()) {
+fun LearnerScreen(
+    onBack: () -> Unit,
+    viewModel: LearnerViewModel = viewModel(
+        factory = LearnerViewModel.Factory(LocalContext.current.applicationContext as FretMasterApp),
+    ),
+) {
     val state by viewModel.state.collectAsState()
     val backAction = {
         if (state.viewMode == LearnerViewMode.PRACTICE) viewModel.backToBrowse() else onBack()
     }
 
-    StudioScreen(title = "Chord Lessons", subtitle = "Shapes, voicings, sound", accent = BrassGold, onBack = backAction) { padding ->
+    StudioScreen(
+        title = "Chord Lessons",
+        subtitle = "Shapes, voicings, sound",
+        accent = BrassGold,
+        onBack = backAction,
+    ) { padding ->
         when (state.viewMode) {
-            LearnerViewMode.BROWSE -> BrowseContent(state, viewModel.filteredChords, viewModel::selectCategory, viewModel::selectChord, Modifier.padding(padding))
-            LearnerViewMode.PRACTICE -> PracticeContent(viewModel.currentChord, state.currentChordIndex, viewModel.filteredChords.size, state.isPlaying, viewModel::playCurrentChord, viewModel::nextChord, viewModel::previousChord, viewModel::backToBrowse, Modifier.padding(padding))
+            LearnerViewMode.BROWSE -> BrowseContent(
+                state = state,
+                filteredChords = viewModel.filteredChords,
+                onQueryChange = viewModel::setQuery,
+                onToggleFavouritesOnly = viewModel::toggleFavouritesOnly,
+                onSelectCategory = viewModel::selectCategory,
+                onSelectChord = viewModel::selectChord,
+                onToggleFavourite = viewModel::toggleFavourite,
+                modifier = Modifier.padding(padding),
+            )
+            LearnerViewMode.PRACTICE -> PracticeContent(
+                chord = viewModel.currentChord,
+                isFavourite = viewModel.currentChord?.name?.let { it in state.favourites } == true,
+                currentIndex = state.currentChordIndex,
+                totalChords = viewModel.filteredChords.size,
+                isPlaying = state.isPlaying,
+                onPlay = viewModel::playCurrentChord,
+                onNext = viewModel::nextChord,
+                onPrevious = viewModel::previousChord,
+                onToggleFavourite = { viewModel.currentChord?.let { viewModel.toggleFavourite(it.name) } },
+                modifier = Modifier.padding(padding),
+            )
         }
     }
 }
@@ -74,40 +114,136 @@ fun LearnerScreen(onBack: () -> Unit, viewModel: LearnerViewModel = viewModel())
 private fun BrowseContent(
     state: LearnerState,
     filteredChords: List<ChordShape>,
+    onQueryChange: (String) -> Unit,
+    onToggleFavouritesOnly: () -> Unit,
     onSelectCategory: (String) -> Unit,
     onSelectChord: (Int) -> Unit,
+    onToggleFavourite: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        StudioHeroPanel("Chord library", "Browse familiar shapes, study fingerings, and hear each voicing.", Icons.Default.LibraryMusic, BrassGold)
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StudioHeroPanel(
+            "Chord library",
+            "Browse familiar shapes, study fingerings, and hear each voicing.",
+            Icons.Default.LibraryMusic,
+            BrassGold,
+        )
+        StudioTextField(
+            value = state.query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = "Search chords, e.g. Bm7",
+            accent = BrassGold,
+            singleLine = true,
+        )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 10.dp)) {
-            item { StudioChip(selected = state.selectedCategory == "All", onClick = { onSelectCategory("All") }, label = "All", accent = BrassGold) }
+            item {
+                StudioChip(
+                    selected = state.favouritesOnly,
+                    onClick = onToggleFavouritesOnly,
+                    label = "★ Favourites (${state.favourites.size})",
+                    accent = NeonPink,
+                )
+            }
+            item { StudioChip(selected = state.selectedCategory == "All" && !state.favouritesOnly, onClick = { onSelectCategory("All") }, label = "All", accent = BrassGold) }
             items(state.categories) { cat ->
-                StudioChip(selected = state.selectedCategory == cat.name, onClick = { onSelectCategory(cat.name) }, label = cat.name, accent = BrassGold)
+                StudioChip(
+                    selected = state.selectedCategory == cat.name && !state.favouritesOnly,
+                    onClick = { onSelectCategory(cat.name) },
+                    label = cat.name,
+                    accent = BrassGold,
+                )
             }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(bottom = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            itemsIndexed(filteredChords) { index, chord -> ChordCard(chord = chord, onClick = { onSelectChord(index) }) }
+        if (filteredChords.isEmpty()) {
+            StudioPanel(accent = BrassGold) {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = null,
+                    tint = BrassGold,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).size(34.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    if (state.favouritesOnly && state.favourites.isEmpty()) "No favourites yet" else "No chords match",
+                    style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Text(
+                    if (state.favouritesOnly && state.favourites.isEmpty()) {
+                        "Tap the star on any chord to keep it close at hand."
+                    } else {
+                        "Try a different spelling, like \"F#m\" or \"Cmaj7\"."
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(filteredChords) { index, chord ->
+                    ChordCard(
+                        chord = chord,
+                        isFavourite = chord.name in state.favourites,
+                        onClick = { onSelectChord(index) },
+                        onToggleFavourite = { onToggleFavourite(chord.name) },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ChordCard(chord: ChordShape, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = StudioShape, color = CardSurface.copy(alpha = 0.94f), border = BorderStroke(1.dp, StrokeSubtle)) {
+private fun ChordCard(
+    chord: ChordShape,
+    isFavourite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavourite: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = StudioShape,
+        color = CardSurface.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, StrokeSubtle),
+    ) {
         Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(shape = StudioSmallShape, color = RaisedSurface.copy(alpha = 0.72f), border = BorderStroke(1.dp, StrokeSubtle)) {
-                ChordDiagram(chord = chord, modifier = Modifier.padding(8.dp).width(132.dp).height(150.dp))
+            Box {
+                Surface(shape = StudioSmallShape, color = RaisedSurface.copy(alpha = 0.72f), border = BorderStroke(1.dp, StrokeSubtle)) {
+                    ChordDiagram(chord = chord, modifier = Modifier.padding(8.dp).width(132.dp).height(150.dp))
+                }
+                IconButton(
+                    onClick = onToggleFavourite,
+                    modifier = Modifier.align(Alignment.TopEnd).size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isFavourite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (isFavourite) "Remove ${chord.name} from favourites" else "Add ${chord.name} to favourites",
+                        tint = if (isFavourite) BrassGold else TextGray,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             Text(chord.name, style = MaterialTheme.typography.titleLarge.copy(color = TextWhite, fontWeight = FontWeight.ExtraBold))
-            Text(chord.description, style = MaterialTheme.typography.bodySmall.copy(color = TextGray), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(
+                chord.description,
+                style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -115,38 +251,102 @@ private fun ChordCard(chord: ChordShape, onClick: () -> Unit) {
 @Composable
 private fun PracticeContent(
     chord: ChordShape?,
+    isFavourite: Boolean,
     currentIndex: Int,
     totalChords: Int,
     isPlaying: Boolean,
     onPlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onBack: () -> Unit,
+    onToggleFavourite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        StudioHeroPanel("Practice mode", "Move through the set and train your ear with each chord.", Icons.Default.LibraryMusic, ElectricBlue)
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        StudioHeroPanel(
+            "Practice mode",
+            "Move through the set and train your ear with each chord.",
+            Icons.Default.LibraryMusic,
+            ElectricBlue,
+        )
         chord?.let { c ->
             StudioPanel(accent = BrassGold) {
-                Text("${currentIndex + 1} / $totalChords", style = MaterialTheme.typography.labelLarge.copy(color = BrassGold), modifier = Modifier.align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(8.dp))
-                Surface(shape = StudioShape, color = RaisedSurface, border = BorderStroke(1.dp, StrokeSubtle), modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "${currentIndex + 1} / $totalChords",
+                        style = MaterialTheme.typography.labelLarge.copy(color = BrassGold),
+                    )
+                    IconButton(onClick = onToggleFavourite) {
+                        Icon(
+                            imageVector = if (isFavourite) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = if (isFavourite) "Remove from favourites" else "Add to favourites",
+                            tint = if (isFavourite) BrassGold else TextGray,
+                        )
+                    }
+                }
+                Surface(
+                    shape = StudioShape,
+                    color = RaisedSurface,
+                    border = BorderStroke(1.dp, StrokeSubtle),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
                     ChordDiagram(chord = c, modifier = Modifier.padding(14.dp).width(230.dp).height(250.dp))
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(c.name, style = MaterialTheme.typography.displayMedium.copy(color = TextWhite, fontWeight = FontWeight.ExtraBold), modifier = Modifier.align(Alignment.CenterHorizontally))
-                Text(c.description, style = MaterialTheme.typography.bodyLarge.copy(color = TextGray), textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text(
+                    c.name,
+                    style = MaterialTheme.typography.displayMedium.copy(color = TextWhite, fontWeight = FontWeight.ExtraBold),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Text(
+                    c.description,
+                    style = MaterialTheme.typography.bodyLarge.copy(color = TextGray),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
                 Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    IconButton(onClick = onPrevious, enabled = currentIndex > 0) { Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = TextWhite) }
-                    Button(onClick = onPlay, enabled = !isPlaying, shape = StudioSmallShape, colors = ButtonDefaults.buttonColors(containerColor = BrassGold)) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isPlaying) "Playing" else "Hear Chord")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    IconButton(onClick = onPrevious, enabled = currentIndex > 0) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = TextWhite)
                     }
-                    IconButton(onClick = onNext, enabled = currentIndex < totalChords - 1) { Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = TextWhite) }
+                    Button(
+                        onClick = onPlay,
+                        shape = StudioSmallShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = BrassGold),
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = Color(0xFF171207),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (isPlaying) "Stop" else "Hear chord",
+                            color = Color(0xFF171207),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    IconButton(onClick = onNext, enabled = currentIndex < totalChords - 1) {
+                        Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = TextWhite)
+                    }
                 }
             }
+        } ?: StudioPanel(accent = BrassGold) {
+            Text(
+                "Nothing selected. Go back and pick a chord.",
+                style = MaterialTheme.typography.bodyLarge.copy(color = TextGray),
+            )
         }
         Spacer(Modifier.height(18.dp))
     }

@@ -1,10 +1,13 @@
 package com.fretmaster.ui.learner
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.ChordPlayer
 import com.fretmaster.data.model.ChordCategory
 import com.fretmaster.data.model.ChordShape
+import com.fretmaster.data.repository.FavouriteStore
 import com.fretmaster.music.chordCategories
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,13 +21,16 @@ data class LearnerState(
     val viewMode: LearnerViewMode = LearnerViewMode.BROWSE,
     val categories: List<ChordCategory> = chordCategories,
     val selectedCategory: String = "All",
+    val query: String = "",
+    val favouritesOnly: Boolean = false,
+    val favourites: Set<String> = emptySet(),
     val currentChordIndex: Int = 0,
     val isPlaying: Boolean = false,
 )
 
-class LearnerViewModel : ViewModel() {
+class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel() {
 
-    private val _state = MutableStateFlow(LearnerState())
+    private val _state = MutableStateFlow(LearnerState(favourites = favouriteStore.load()))
     val state: StateFlow<LearnerState> = _state.asStateFlow()
 
     private val player = ChordPlayer()
@@ -32,10 +38,18 @@ class LearnerViewModel : ViewModel() {
     val filteredChords: List<ChordShape>
         get() {
             val s = _state.value
-            return if (s.selectedCategory == "All") {
+            val byCategory = if (s.selectedCategory == "All") {
                 s.categories.flatMap { it.chords }
             } else {
                 s.categories.find { it.name == s.selectedCategory }?.chords ?: emptyList()
+            }
+            val trimmed = s.query.trim()
+            return byCategory.filter { chord ->
+                val matchesQuery = trimmed.isEmpty() ||
+                        chord.name.contains(trimmed, ignoreCase = true) ||
+                        chord.description.contains(trimmed, ignoreCase = true)
+                val matchesFavourite = !s.favouritesOnly || chord.name in s.favourites
+                matchesQuery && matchesFavourite
             }
         }
 
@@ -44,6 +58,24 @@ class LearnerViewModel : ViewModel() {
 
     fun selectCategory(category: String) {
         _state.update { it.copy(selectedCategory = category, currentChordIndex = 0) }
+    }
+
+    fun setQuery(query: String) {
+        _state.update { it.copy(query = query, currentChordIndex = 0) }
+    }
+
+    fun toggleFavouritesOnly() {
+        _state.update { it.copy(favouritesOnly = !it.favouritesOnly, currentChordIndex = 0) }
+    }
+
+    fun toggleFavourite(name: String) {
+        val updated = if (name in _state.value.favourites) {
+            _state.value.favourites - name
+        } else {
+            _state.value.favourites + name
+        }
+        favouriteStore.save(updated)
+        _state.update { it.copy(favourites = updated) }
     }
 
     fun setViewMode(mode: LearnerViewMode) {
@@ -71,6 +103,11 @@ class LearnerViewModel : ViewModel() {
 
     fun playCurrentChord() {
         val chord = currentChord ?: return
+        if (_state.value.isPlaying) {
+            player.stop()
+            _state.update { it.copy(isPlaying = false) }
+            return
+        }
         _state.update { it.copy(isPlaying = true) }
         viewModelScope.launch {
             try {
@@ -82,7 +119,17 @@ class LearnerViewModel : ViewModel() {
         }
     }
 
-    fun backToBrowse() {
-        _state.update { it.copy(viewMode = LearnerViewMode.BROWSE) }
+    fun backToBrowse() = _state.update { it.copy(viewMode = LearnerViewMode.BROWSE) }
+
+    override fun onCleared() {
+        super.onCleared()
+        player.stop()
+    }
+
+    class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return LearnerViewModel(FavouriteStore(app)) as T
+        }
     }
 }

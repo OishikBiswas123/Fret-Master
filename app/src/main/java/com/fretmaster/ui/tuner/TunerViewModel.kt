@@ -1,7 +1,9 @@
 package com.fretmaster.ui.tuner
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.AudioRecorder
 import com.fretmaster.audio.PitchDetector
 import com.fretmaster.audio.TunerReading
@@ -9,6 +11,7 @@ import com.fretmaster.audio.computeTunerReading
 import com.fretmaster.audio.resolveNearestString
 import com.fretmaster.audio.resolveStringByName
 import com.fretmaster.data.model.GuitarStringDef
+import com.fretmaster.data.repository.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,12 +29,13 @@ data class TunerUiState(
     val reading: TunerReading? = null,
     val selectedString: GuitarStringDef? = null,
     val isListening: Boolean = false,
+    val a4: Float = 440f,
     val error: String = "",
 )
 
-class TunerViewModel : ViewModel() {
+class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
 
-    private val _state = MutableStateFlow(TunerUiState())
+    private val _state = MutableStateFlow(TunerUiState(a4 = settingsStore.settings.value.a4))
     val state: StateFlow<TunerUiState> = _state.asStateFlow()
 
     private val detector = PitchDetector()
@@ -40,6 +44,15 @@ class TunerViewModel : ViewModel() {
 
     // Median of the last N cents values keeps the needle from jittering.
     private val centsBuffer = ArrayDeque<Float>(MEDIAN_WINDOW)
+
+    init {
+        viewModelScope.launch {
+            settingsStore.settings.collect { settings ->
+                centsBuffer.clear()
+                _state.update { it.copy(a4 = settings.a4) }
+            }
+        }
+    }
 
     fun startTuner() {
         if (_state.value.isListening) return
@@ -53,11 +66,12 @@ class TunerViewModel : ViewModel() {
                     .map { result ->
                         if (result == null) return@map null
                         val stateVal = _state.value
+                        val a4 = stateVal.a4
                         val targetString = when (stateVal.mode) {
-                            TunerMode.AUTO -> resolveNearestString(result.frequency)
-                            TunerMode.MANUAL -> stateVal.selectedString ?: resolveNearestString(result.frequency)
+                            TunerMode.AUTO -> resolveNearestString(result.frequency, a4)
+                            TunerMode.MANUAL -> stateVal.selectedString ?: resolveNearestString(result.frequency, a4)
                         }
-                        val rawCents = PitchDetector.centsOff(result.frequency, targetString.midi)
+                        val rawCents = PitchDetector.centsOff(result.frequency, targetString.midi, a4)
                         centsBuffer.addLast(rawCents)
                         if (centsBuffer.size > MEDIAN_WINDOW) centsBuffer.removeFirst()
                         val smoothed = median(centsBuffer)
@@ -65,6 +79,7 @@ class TunerViewModel : ViewModel() {
                             frequency = result.frequency,
                             targetString = targetString,
                             centsOverride = smoothed,
+                            a4 = a4,
                         )
                     }
                     .flowOn(Dispatchers.Default)
@@ -73,6 +88,8 @@ class TunerViewModel : ViewModel() {
                             _state.update { it.copy(reading = reading) }
                         }
                     }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(error = "Could not read the microphone: ${e.message}", isListening = false) }
             } finally {
@@ -111,6 +128,13 @@ class TunerViewModel : ViewModel() {
     override fun onCleared() {
         super.onCleared()
         audioJob?.cancel()
+    }
+
+    class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return TunerViewModel(app.settingsStore) as T
+        }
     }
 
     private companion object {

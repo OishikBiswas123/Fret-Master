@@ -109,6 +109,11 @@ class MetronomeEngine {
             val now = System.nanoTime()
 
             if (now >= nextBeatTime) {
+                // If the scheduler fell far behind (screen freeze, GC), skip the
+                // missed clicks instead of firing a burst of them.
+                if (now - nextBeatTime > intervalNs * 2) {
+                    nextBeatTime = now
+                }
                 val isAccent = beat == 0 && sub == 0
                 val volume = when {
                     isAccent -> accentVolume

@@ -75,28 +75,30 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
             drawFretLabel("${baseFret}fr", Offset(stringStartX - 6f, topMargin + fretSpacing * 0.5f), fretSpacing)
         }
 
-        // Barres: groups of strings sharing a fret that span at least three strings.
-        val barres = mutableSetOf<Int>() // string indices covered by a barre
-        val groups = chord.frets.mapIndexedNotNull { index, fret ->
-            if (fret > 0) fret to index else null
-        }.groupBy({ it.first }, { it.second })
+        // Barres: a true barre covers a contiguous span of at least four
+        // strings at the chord's lowest fretted fret (the index finger).
+        val atLowestFret = chord.frets.mapIndexedNotNull { index, fret ->
+            if (fret == minFret && fret > 0) index else null
+        }
+        var barreRange: IntRange? = null
+        if (atLowestFret.size >= 2) {
+            val first = atLowestFret.min()
+            val last = atLowestFret.max()
+            val spanComplete = (first..last).all { chord.frets.getOrElse(it) { -1 } >= minFret }
+            if (last - first + 1 >= 4 && spanComplete) barreRange = first..last
+        }
 
-        groups.forEach { (fret, strings) ->
-            val minString = strings.minOrNull() ?: return@forEach
-            val maxString = strings.maxOrNull() ?: return@forEach
-            if (strings.size >= 2 && maxString - minString >= 3 && fret >= baseFret && fret < baseFret + fretCount) {
-                val y = topMargin + (fret - baseFret) * fretSpacing + fretSpacing * 0.5f
-                val startX = stringSpacing * (minString + 1)
-                val endX = stringSpacing * (maxString + 1)
-                val radius = fretSpacing * 0.36f
-                drawRoundRect(
-                    color = DotColor,
-                    topLeft = Offset(startX, y - radius),
-                    size = Size(endX - startX, radius * 2),
-                    cornerRadius = CornerRadius(radius, radius),
-                )
-                barres.addAll(strings)
-            }
+        barreRange?.let { range ->
+            val y = topMargin + (minFret - baseFret) * fretSpacing + fretSpacing * 0.5f
+            val startX = stringSpacing * (range.first + 1)
+            val endX = stringSpacing * (range.last + 1)
+            val radius = fretSpacing * 0.36f
+            drawRoundRect(
+                color = DotColor,
+                topLeft = Offset(startX, y - radius),
+                size = Size(endX - startX, radius * 2),
+                cornerRadius = CornerRadius(radius, radius),
+            )
         }
 
         // Open / muted markers and finger dots.
@@ -113,7 +115,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
                 fret == 0 -> {
                     drawCircle(MarkerColor, radius = 5f, center = Offset(x, yOpen), style = Stroke(2.3f))
                 }
-                string in barres -> Unit
+                fret == minFret && barreRange?.contains(string) == true -> Unit
                 fret >= baseFret && fret < baseFret + fretCount -> {
                     val y = topMargin + (fret - baseFret) * fretSpacing + fretSpacing * 0.5f
                     drawCircle(Color(0x66313B46), radius = fretSpacing * 0.43f, center = Offset(x + 1.5f, y + 2f))

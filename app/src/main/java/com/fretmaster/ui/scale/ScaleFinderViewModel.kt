@@ -159,7 +159,7 @@ class ScaleFinderViewModel : ViewModel() {
                         error = "",
                     )
                 }
-                cancelScan()
+                stopListening()
             }
             else -> Unit
         }
@@ -183,14 +183,31 @@ class ScaleFinderViewModel : ViewModel() {
     }
 
     fun cancelScan() {
-        scanJob?.cancel()
-        scanJob = null
-        samples.clear()
+        stopListening()
+        _state.update {
+            if (it.step == ScanStep.SCANNING_LOW || it.step == ScanStep.SCANNING_HIGH) {
+                it.copy(
+                    step = ScanStep.IDLE,
+                    currentNote = "",
+                    currentFrequency = 0f,
+                    elapsedMs = 0,
+                    error = "",
+                )
+            } else {
+                it
+            }
+        }
     }
 
     fun reset() {
-        cancelScan()
+        stopListening()
         _state.value = ScaleFinderState()
+    }
+
+    private fun stopListening() {
+        scanJob?.cancel()
+        scanJob = null
+        samples.clear()
     }
 
     override fun onCleared() {

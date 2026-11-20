@@ -1,12 +1,10 @@
 package com.fretmaster.audio
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -16,17 +14,18 @@ import kotlin.coroutines.coroutineContext
 class AudioRecorder(
     private val sampleRate: Int = 44100,
 ) {
-    private val bufferSize = AudioRecord.getMinBufferSize(
+    private val minBufferSize = AudioRecord.getMinBufferSize(
         sampleRate,
         AudioFormat.CHANNEL_IN_MONO,
         AudioFormat.ENCODING_PCM_16BIT,
     )
 
-    fun isPermissionGranted(): Boolean {
-        return true
-    }
-
     fun startRecording(): Flow<ShortArray> = flow {
+        if (minBufferSize <= 0) {
+            throw IllegalStateException("Audio input is not available on this device")
+        }
+        val bufferSize = minBufferSize * 2
+
         val record = AudioRecord(
             MediaRecorder.AudioSource.MIC,
             sampleRate,
@@ -36,22 +35,33 @@ class AudioRecorder(
         )
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
-            return@flow
+            record.release()
+            throw IllegalStateException("Microphone is busy or unavailable")
         }
 
-        record.startRecording()
-        val buffer = ShortArray(bufferSize / 2)
+        // A short 2048-sample window (≈46 ms) keeps the tuner responsive while
+        // still resolving the low E string.
+        val buffer = ShortArray(2048)
 
         try {
+            record.startRecording()
             while (coroutineContext.isActive) {
                 val read = record.read(buffer, 0, buffer.size)
-                if (read > 0) {
-                    val data = if (read < buffer.size) buffer.copyOf(read) else buffer
-                    emit(data)
+                when {
+                    read > 0 -> {
+                        val data = if (read < buffer.size) buffer.copyOf(read) else buffer.copyOf()
+                        emit(data)
+                    }
+                    read == AudioRecord.ERROR_DEAD_OBJECT ->
+                        throw IllegalStateException("Microphone stopped unexpectedly")
+                    read < 0 -> delay(20)
                 }
             }
         } finally {
-            record.stop()
+            try {
+                record.stop()
+            } catch (_: Exception) {
+            }
             record.release()
         }
     }.flowOn(Dispatchers.IO)

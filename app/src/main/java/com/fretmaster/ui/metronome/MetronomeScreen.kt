@@ -1,7 +1,5 @@
 package com.fretmaster.ui.metronome
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -239,14 +237,15 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
 
 @Composable
 private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, modifier: Modifier = Modifier) {
-    val animProgress by animateFloatAsState(targetValue = if (currentBeat > 0) 1f else 0f, animationSpec = tween(200), label = "beat")
     Surface(shape = StudioShape, color = CardSurface.copy(alpha = 0.58f), border = BorderStroke(1.dp, StrokeSubtle), modifier = modifier) {
         Box(contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.size(130.dp)) {
                 val angleStep = 360f / totalBeats
-                val radius = size.width / 2 - 12f
+                val radius = size.width / 2 - 12.dp.toPx()
                 val cx = size.width / 2
                 val cy = size.height / 2
+                val activeRadius = 8.dp.toPx()
+                val inactiveRadius = 4.dp.toPx()
                 for (i in 0 until totalBeats) {
                     val isActive = i + 1 == currentBeat
                     val angle = Math.toRadians((angleStep * i - 90).toDouble())
@@ -258,8 +257,8 @@ private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, 
                         i == 0 -> NeonPink.copy(alpha = 0.35f)
                         else -> StrokeSubtle
                     }
-                    drawCircle(dotColor, radius = if (isActive) 9f * animProgress else 5f, center = Offset(x, y))
-                    if (isActive) drawCircle(dotColor.copy(alpha = 0.18f), radius = 22f, center = Offset(x, y))
+                    drawCircle(dotColor, radius = if (isActive) activeRadius else inactiveRadius, center = Offset(x, y))
+                    if (isActive) drawCircle(dotColor.copy(alpha = 0.18f), radius = activeRadius * 2.6f, center = Offset(x, y))
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

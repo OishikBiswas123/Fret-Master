@@ -21,10 +21,11 @@ fun computeTunerReading(
     frequency: Float,
     targetString: GuitarStringDef?,
     centsOverride: Float? = null,
+    a4: Float = 440f,
 ): TunerReading {
-    val midi = 12.0 * Math.log(frequency.toDouble() / 440.0) / Math.log(2.0) + 69.0
-    val target = targetString ?: resolveNearestString(frequency)
-    val targetFreq = target.frequency
+    val midi = 12.0 * Math.log(frequency.toDouble() / a4) / Math.log(2.0) + 69.0
+    val target = targetString ?: resolveNearestString(frequency, a4)
+    val targetFreq = target.frequency * (a4 / 440f)
     val rawCents = (1200.0 * Math.log(frequency.toDouble() / targetFreq.toDouble()) / Math.log(2.0)).toFloat()
     val cents = (centsOverride ?: rawCents).coerceIn(-50f, 50f)
 
@@ -43,9 +44,10 @@ fun computeTunerReading(
     )
 }
 
-fun resolveNearestString(frequency: Float): GuitarStringDef {
+fun resolveNearestString(frequency: Float, a4: Float = 440f): GuitarStringDef {
     return GUITAR_STRINGS.minByOrNull { s ->
-        Math.abs(1200.0 * Math.log(frequency.toDouble() / s.frequency.toDouble()) / Math.log(2.0))
+        val target = s.frequency * (a4 / 440f)
+        Math.abs(1200.0 * Math.log(frequency.toDouble() / target.toDouble()) / Math.log(2.0))
     } ?: GUITAR_STRINGS[0]
 }
 
