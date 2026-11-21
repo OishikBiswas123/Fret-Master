@@ -86,6 +86,12 @@ class TransposerViewModel(
 
     private var draftJob: Job? = null
 
+    /**
+     * Target key requested by the Scale Finder. It can only be resolved once a
+     * chart is present, because the shift depends on the chart's own key.
+     */
+    private var pendingTargetKey: String? = null
+
     init {
         draftStore.load()?.let { draft ->
             _state.value = TransposerState(
@@ -116,7 +122,30 @@ class TransposerViewModel(
 
     fun updateInput(text: String) {
         _state.update { it.copy(inputText = text) }
+        applyPendingTargetKey()
         persistDraft()
+    }
+
+    /**
+     * Applies a key chosen in the Scale Finder against the chart's own key, so
+     * the result is the requested key rather than a blind semitone shift.
+     */
+    fun applyTargetKey(key: String) {
+        if (noteToIndex(key) < 0) return
+        if (hasChart()) {
+            setTargetKey(key)
+        } else {
+            pendingTargetKey = key
+        }
+    }
+
+    private fun hasChart(): Boolean = _state.value.inputText.lineSequence().any { isChordLine(it) }
+
+    private fun applyPendingTargetKey() {
+        val key = pendingTargetKey ?: return
+        if (!hasChart()) return
+        pendingTargetKey = null
+        setTargetKey(key)
     }
 
     fun setOffset(offset: Int) {
@@ -142,6 +171,7 @@ class TransposerViewModel(
         if (targetPitch < 0 || sourcePitch < 0) return
         val offset = shortestSemitoneOffset(sourcePitch, targetPitch)
         _state.update { it.copy(offset = offset) }
+        persistDraft()
     }
 
     fun clearInput() {
@@ -162,6 +192,7 @@ class TransposerViewModel(
                 currentTitle = "",
             )
         }
+        applyPendingTargetKey()
         persistDraft()
     }
 
@@ -241,6 +272,7 @@ class TransposerViewModel(
                 showLibrary = false,
             )
         }
+        applyPendingTargetKey()
         persistDraft()
     }
 

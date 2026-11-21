@@ -57,8 +57,6 @@ import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioShape
 import com.fretmaster.components.rememberMicPermission
 import com.fretmaster.data.model.VoiceType
-import com.fretmaster.music.noteToIndex
-import com.fretmaster.music.shortestSemitoneOffset
 import com.fretmaster.ui.theme.BrassGold
 import com.fretmaster.ui.theme.ElectricBlue
 import com.fretmaster.ui.theme.NeonPink
@@ -70,7 +68,7 @@ import com.fretmaster.ui.theme.TextWhite
 @Composable
 fun ScaleFinderScreen(
     onBack: () -> Unit,
-    onNavigateToTransposer: (Int) -> Unit = {},
+    onNavigateToTransposer: (String) -> Unit = {},
     viewModel: ScaleFinderViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -153,7 +151,7 @@ fun ScaleFinderScreen(
                     highMidi = state.highMidi,
                     voiceType = state.voiceType,
                     onReset = viewModel::reset,
-                    onApplyKey = { key -> onNavigateToTransposer(calculateOffsetForKey(key)) },
+                    onApplyKey = onNavigateToTransposer,
                 )
             }
             Spacer(Modifier.height(18.dp))
@@ -375,8 +373,3 @@ private fun NoteResult(label: String, note: String, modifier: Modifier) {
     }
 }
 
-private fun calculateOffsetForKey(targetKey: String): Int {
-    val targetIndex = noteToIndex(targetKey)
-    if (targetIndex < 0) return 0
-    return shortestSemitoneOffset(noteToIndex("C"), targetIndex)
-}

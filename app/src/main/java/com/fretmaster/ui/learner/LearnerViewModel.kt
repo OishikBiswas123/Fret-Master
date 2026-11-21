@@ -76,6 +76,12 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
         }
         favouriteStore.save(updated)
         _state.update { it.copy(favourites = updated) }
+        // Removing the last favourite while the favourites filter is active can
+        // empty the list; keep the practice carousel on a valid chord.
+        val lastIndex = filteredChords.size - 1
+        if (_state.value.currentChordIndex > lastIndex) {
+            _state.update { it.copy(currentChordIndex = lastIndex.coerceAtLeast(0)) }
+        }
     }
 
     fun setViewMode(mode: LearnerViewMode) {

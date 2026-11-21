@@ -1,6 +1,7 @@
 package com.fretmaster
 
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -43,16 +44,21 @@ fun FretMasterNavHost() {
             HomeScreen(onNavigate = { route -> navController.navigate(route) })
         }
         composable(
-            route = "transposer?offset={offset}",
+            route = "transposer?offset={offset}&key={key}",
             arguments = listOf(
                 navArgument("offset") {
                     type = NavType.IntType
                     defaultValue = 0
                 },
+                navArgument("key") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
             ),
         ) { entry ->
             TransposerScreen(
                 initialOffset = entry.arguments?.getInt("offset") ?: 0,
+                initialTargetKey = entry.arguments?.getString("key").orEmpty(),
                 onBack = { navController.popBackStack() },
             )
         }
@@ -62,8 +68,8 @@ fun FretMasterNavHost() {
         composable("scale_finder") {
             ScaleFinderScreen(
                 onBack = { navController.popBackStack() },
-                onNavigateToTransposer = { offset ->
-                    navController.navigate("transposer?offset=$offset")
+                onNavigateToTransposer = { key ->
+                    navController.navigate("transposer?key=${Uri.encode(key)}")
                 },
             )
         }

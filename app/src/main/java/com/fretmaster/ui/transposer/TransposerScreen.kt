@@ -88,6 +88,7 @@ import kotlinx.coroutines.launch
 fun TransposerScreen(
     onBack: () -> Unit,
     initialOffset: Int = 0,
+    initialTargetKey: String = "",
     viewModel: TransposerViewModel = viewModel(
         factory = TransposerViewModel.Factory(LocalContext.current.applicationContext as FretMasterApp),
     ),
@@ -100,6 +101,10 @@ fun TransposerScreen(
 
     LaunchedEffect(initialOffset) {
         if (initialOffset != 0) viewModel.setOffset(initialOffset)
+    }
+
+    LaunchedEffect(initialTargetKey) {
+        if (initialTargetKey.isNotBlank()) viewModel.applyTargetKey(initialTargetKey)
     }
 
     LaunchedEffect(Unit) {
