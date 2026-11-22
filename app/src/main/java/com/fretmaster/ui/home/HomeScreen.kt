@@ -151,17 +151,21 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
 
 @Composable
 private fun ContinueCard(draft: TransposerDraft, onClick: () -> Unit) {
-    val title = draft.title.ifBlank {
-        draft.text.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.isNotEmpty() }
-            ?.take(38)
-            ?: "Untitled chart"
-    }
+    val firstLine = draft.text.lineSequence()
+        .map { it.trim() }
+        .firstOrNull { it.isNotEmpty() }
+        .orEmpty()
+        .take(38)
+    val title = draft.title.ifBlank { "Untitled chart" }
     val shift = when {
         draft.offset == 0 -> "original key"
         draft.offset > 0 -> "+${draft.offset} semitones"
         else -> "${draft.offset} semitones"
+    }
+    val detail = if (draft.title.isBlank()) {
+        "$firstLine · $shift"
+    } else {
+        "Continue editing · $shift"
     }
 
     Surface(
@@ -208,7 +212,7 @@ private fun ContinueCard(draft: TransposerDraft, onClick: () -> Unit) {
                     maxLines = 1,
                 )
                 Text(
-                    text = "Continue editing · $shift",
+                    text = detail,
                     style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
                     maxLines = 1,
                 )

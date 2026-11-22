@@ -70,6 +70,23 @@ class MusicTheoryTest {
         assertEquals(6, shortestSemitoneOffset(0, 6))
         assertEquals(-6, shortestSemitoneOffset(6, 0))
     }
+
+    @Test
+    fun `requested key is reached from any starting key`() {
+        val targets = listOf("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+        val roots = chromaticRoots(useFlats = false)
+        for (from in roots) {
+            for (target in targets) {
+                val offset = shortestSemitoneOffset(noteToIndex(from), noteToIndex(target))
+                assertTrue("offset for $from -> $target out of range: $offset", offset in -6..6)
+                assertEquals(
+                    "transposing $from by $offset should land on $target",
+                    NOTE_NAMES[noteToIndex(target)],
+                    transposeNote(from, offset),
+                )
+            }
+        }
+    }
 }
 
 class ChordParserTest {
