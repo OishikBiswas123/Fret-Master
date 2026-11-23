@@ -87,6 +87,18 @@ class VoiceRangeTrackerTest {
     }
 
     @Test
+    fun `comfortable range ignores one-frame spikes`() {
+        val tracker = tracker()
+        tracker.start(0L)
+        val now = tracker.sing(60.0, 200L, frames = 6)
+        tracker.onPitch(72.0, now) // single stray frame, not held
+
+        val range = tracker.finishedRange()
+        assertEquals(60, range.comfortableLowMidi)
+        assertEquals(60, range.comfortableHighMidi)
+    }
+
+    @Test
     fun `voiced time spans the first and last pitch`() {
         val tracker = tracker()
         tracker.start(0L)

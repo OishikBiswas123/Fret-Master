@@ -106,8 +106,11 @@ class VoiceRangeTracker(
      */
     fun comfortableRange(): Pair<Int, Int>? {
         if (sampleCount == 0 || framesByNote.isEmpty()) return null
-        val notes = framesByNote.entries.sortedBy { it.key }
-        val trim = (sampleCount * comfortTrim).toInt()
+        // Ignore one-frame notes as well, so a stray glitch cannot widen the
+        // comfortable range when the whole sample is short.
+        val stable = framesByNote.filterValues { it >= minFramesPerNote }
+        val notes = (if (stable.isEmpty()) framesByNote else stable).entries.sortedBy { it.key }
+        val trim = (notes.sumOf { it.value } * comfortTrim).toInt()
 
         var acc = 0
         var low = notes.first().key
