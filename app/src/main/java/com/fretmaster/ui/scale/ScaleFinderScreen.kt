@@ -1,7 +1,5 @@
 package com.fretmaster.ui.scale
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,12 +34,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,6 +63,7 @@ import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
 import com.fretmaster.ui.theme.TextGray
 import com.fretmaster.ui.theme.TextWhite
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun ScaleFinderScreen(
@@ -133,7 +133,10 @@ fun ScaleFinderScreen(
                     frequency = state.currentFrequency,
                     liveLowNote = state.liveLowNote,
                     liveHighNote = state.liveHighNote,
+                    liveLowMidi = state.liveLowMidi,
+                    liveHighMidi = state.liveHighMidi,
                     elapsedMs = state.elapsedMs,
+                    waveform = viewModel.waveform,
                     onFinish = viewModel::finishScan,
                     onCancel = viewModel::cancelScan,
                 )
@@ -142,7 +145,12 @@ fun ScaleFinderScreen(
                     highNote = state.highNote,
                     lowMidi = state.lowMidi,
                     highMidi = state.highMidi,
+                    comfortableLowNote = state.comfortableLowNote,
+                    comfortableHighNote = state.comfortableHighNote,
+                    comfortableLowMidi = state.comfortableLowMidi,
+                    comfortableHighMidi = state.comfortableHighMidi,
                     voiceType = state.voiceType,
+                    shortSample = state.shortSample,
                     onReset = viewModel::reset,
                     onApplyKey = onNavigateToTransposer,
                 )
@@ -161,7 +169,7 @@ private fun IdleContent(onStart: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Sing or hum a few notes, going from your lowest comfortable note up to your highest. " +
+            "Hum a song you know, or slide from your lowest note up to your highest comfortable one. " +
                 "No steady note needed — the scan follows you.",
             style = MaterialTheme.typography.bodyLarge.copy(color = TextGray),
         )
@@ -185,15 +193,13 @@ private fun ScanningContent(
     frequency: Float,
     liveLowNote: String,
     liveHighNote: String,
+    liveLowMidi: Int,
+    liveHighMidi: Int,
     elapsedMs: Int,
+    waveform: StateFlow<FloatArray>,
     onFinish: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val pulse by animateFloatAsState(
-        targetValue = if (currentNote.isNotEmpty()) 1.12f else 1.0f,
-        animationSpec = tween(300),
-        label = "pulse",
-    )
     val progress = (elapsedMs / 20_000f).coerceIn(0f, 1f)
 
     StudioPanel(accent = ElectricBlue) {
@@ -207,19 +213,11 @@ private fun ScanningContent(
             "Start low, slide up to your highest comfortable note.",
             style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
             modifier = Modifier.align(Alignment.CenterHorizontally),
+            textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(22.dp))
-        Box(
-            modifier = Modifier
-                .size(156.dp)
-                .scale(pulse)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(ElectricBlue.copy(alpha = 0.42f), RaisedSurface))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.Mic, contentDescription = "Microphone", modifier = Modifier.size(68.dp), tint = TextWhite)
-        }
         Spacer(Modifier.height(16.dp))
+        LiveWaveform(waveform)
+        Spacer(Modifier.height(14.dp))
         Text(
             currentNote.ifEmpty { "--" },
             style = MaterialTheme.typography.displayMedium.copy(color = BrassGold, fontWeight = FontWeight.ExtraBold),
@@ -236,6 +234,8 @@ private fun ScanningContent(
             LiveNoteChip("Highest so far", liveHighNote, Modifier.weight(1f))
         }
         Spacer(Modifier.height(14.dp))
+        RangeBar(lowMidi = liveLowMidi, highMidi = liveHighMidi)
+        Spacer(Modifier.height(12.dp))
         // Simple progress track toward the listening cap.
         Box(
             modifier = Modifier
@@ -277,6 +277,73 @@ private fun ScanningContent(
 }
 
 @Composable
+private fun LiveWaveform(waveform: StateFlow<FloatArray>) {
+    val samples by waveform.collectAsState()
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(104.dp),
+        shape = StudioShape,
+        color = RaisedSurface,
+        border = BorderStroke(1.dp, StrokeSubtle),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, ElectricBlue.copy(alpha = 0.12f)),
+                    ),
+                ),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                val centerY = size.height / 2f
+                drawLine(
+                    color = StrokeSubtle,
+                    start = Offset(0f, centerY),
+                    end = Offset(size.width, centerY),
+                    strokeWidth = 1f,
+                )
+                if (samples.size < 2) return@Canvas
+
+                val step = size.width / (samples.size - 1)
+                val barWidth = (step * 0.42f).coerceAtLeast(1.5f)
+                for (index in samples.indices) {
+                    val amplitude = samples[index].coerceIn(0f, 1f)
+                    if (amplitude < 0.02f) continue
+                    val x = index * step
+                    val halfHeight = centerY * amplitude
+                    val color = lerp(
+                        ElectricBlue,
+                        BrassGold,
+                        index.toFloat() / (samples.size - 1),
+                    )
+                    drawLine(
+                        color = color.copy(alpha = 0.16f),
+                        start = Offset(x, centerY - halfHeight),
+                        end = Offset(x, centerY + halfHeight),
+                        strokeWidth = barWidth * 2.8f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = color,
+                        start = Offset(x, centerY - halfHeight),
+                        end = Offset(x, centerY + halfHeight),
+                        strokeWidth = barWidth,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveNoteChip(label: String, note: String, modifier: Modifier) {
     Surface(
         modifier = modifier,
@@ -306,43 +373,96 @@ private fun ResultContent(
     highNote: String,
     lowMidi: Int,
     highMidi: Int,
+    comfortableLowNote: String,
+    comfortableHighNote: String,
+    comfortableLowMidi: Int,
+    comfortableHighMidi: Int,
     voiceType: VoiceType?,
+    shortSample: Boolean,
     onReset: () -> Unit,
     onApplyKey: (String) -> Unit,
 ) {
+    val comfortableText = if (comfortableLowNote == comfortableHighNote) {
+        comfortableLowNote
+    } else {
+        "$comfortableLowNote – $comfortableHighNote"
+    }
+    val fullText = if (lowNote == highNote) lowNote else "$lowNote – $highNote"
+
     StudioPanel(accent = BrassGold) {
         Text(
-            "Your vocal range",
+            "Your voice",
             style = MaterialTheme.typography.headlineSmall.copy(color = TextWhite, fontWeight = FontWeight.ExtraBold),
         )
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            NoteResult("Lowest", lowNote, Modifier.weight(1f))
-            NoteResult("Highest", highNote, Modifier.weight(1f))
+        Surface(shape = StudioShape, color = RaisedSurface, border = BorderStroke(1.dp, StrokeSubtle)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    "Comfortable range",
+                    style = MaterialTheme.typography.labelLarge.copy(color = TextGray),
+                )
+                Text(
+                    comfortableText,
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        color = BrassGold,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Full range $fullText",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        RangeBar(lowMidi = lowMidi, highMidi = highMidi)
+        Spacer(Modifier.height(18.dp))
+        RangeBar(
+            lowMidi = lowMidi,
+            highMidi = highMidi,
+            comfortableLowMidi = comfortableLowMidi,
+            comfortableHighMidi = comfortableHighMidi,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            RangeLegend(BrassGold, "Comfortable")
+            RangeLegend(ElectricBlue.copy(alpha = 0.35f), "Full range")
+        }
+        if (shortSample) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Short sample — scan again and sing a little longer for a steadier result.",
+                style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+            )
+        }
         if (voiceType == null) {
             Spacer(Modifier.height(16.dp))
             Text(
                 "That was a short range. Scan again and hum from your lowest note all the way up " +
-                    "to your highest to get a voice type and suggested keys.",
+                    "to your highest comfortable note to get a voice type and suggested keys.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
             )
-        }
-        voiceType?.let { vt ->
+        } else {
             Spacer(Modifier.height(16.dp))
             Surface(shape = StudioShape, color = RaisedSurface, border = BorderStroke(1.dp, StrokeSubtle)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        vt.name,
-                        style = MaterialTheme.typography.headlineMedium.copy(color = ElectricBlue, fontWeight = FontWeight.ExtraBold),
+                        voiceType.name,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            color = ElectricBlue,
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
                     )
-                    Text(vt.description, style = MaterialTheme.typography.bodyMedium.copy(color = TextGray))
+                    Text(
+                        voiceType.description,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                    )
                     Spacer(Modifier.height(12.dp))
-                    Text("Suggested keys", style = MaterialTheme.typography.labelLarge.copy(color = TextWhite))
+                    Text(
+                        "Suggested keys for your voice",
+                        style = MaterialTheme.typography.labelLarge.copy(color = TextWhite),
+                    )
                     Spacer(Modifier.height(8.dp))
-                    vt.bestKeys.chunked(3).forEach { rowKeys ->
+                    voiceType.bestKeys.chunked(3).forEach { rowKeys ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -362,11 +482,33 @@ private fun ResultContent(
 }
 
 @Composable
-private fun RangeBar(lowMidi: Int, highMidi: Int) {
+private fun RangeLegend(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(color = TextGray))
+    }
+}
+
+@Composable
+private fun RangeBar(
+    lowMidi: Int,
+    highMidi: Int,
+    comfortableLowMidi: Int = lowMidi,
+    comfortableHighMidi: Int = highMidi,
+) {
     val minMidi = 36  // C2
     val maxMidi = 84  // C6
-    val startFraction = ((lowMidi - minMidi).toFloat() / (maxMidi - minMidi)).coerceIn(0f, 1f)
-    val endFraction = ((highMidi - minMidi).toFloat() / (maxMidi - minMidi)).coerceIn(0f, 1f)
+    val hasRange = lowMidi > 0 && highMidi > 0
+    val startFraction = fractionOf(lowMidi, minMidi, maxMidi)
+    val endFraction = fractionOf(highMidi, minMidi, maxMidi)
+    val comfortStartFraction = fractionOf(comfortableLowMidi, minMidi, maxMidi)
+    val comfortEndFraction = fractionOf(comfortableHighMidi, minMidi, maxMidi)
 
     Column {
         Canvas(
@@ -381,14 +523,24 @@ private fun RangeBar(lowMidi: Int, highMidi: Int) {
                 size = size,
                 cornerRadius = CornerRadius(radius, radius),
             )
-            val startX = size.width * startFraction
-            val endX = size.width * endFraction
-            drawRoundRect(
-                brush = Brush.horizontalGradient(listOf(ElectricBlue, BrassGold)),
-                topLeft = Offset(startX, 0f),
-                size = Size((endX - startX).coerceAtLeast(size.height), size.height),
-                cornerRadius = CornerRadius(radius, radius),
-            )
+            if (hasRange) {
+                val startX = size.width * startFraction
+                val endX = size.width * endFraction
+                drawRoundRect(
+                    color = ElectricBlue.copy(alpha = 0.30f),
+                    topLeft = Offset(startX, 0f),
+                    size = Size((endX - startX).coerceAtLeast(size.height), size.height),
+                    cornerRadius = CornerRadius(radius, radius),
+                )
+                val comfortStartX = size.width * comfortStartFraction
+                val comfortEndX = size.width * comfortEndFraction
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(ElectricBlue, BrassGold)),
+                    topLeft = Offset(comfortStartX, 0f),
+                    size = Size((comfortEndX - comfortStartX).coerceAtLeast(size.height), size.height),
+                    cornerRadius = CornerRadius(radius, radius),
+                )
+            }
         }
         Spacer(Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -398,17 +550,5 @@ private fun RangeBar(lowMidi: Int, highMidi: Int) {
     }
 }
 
-@Composable
-private fun NoteResult(label: String, note: String, modifier: Modifier) {
-    Surface(modifier = modifier, shape = StudioShape, color = RaisedSurface, border = BorderStroke(1.dp, StrokeSubtle)) {
-        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelLarge.copy(color = TextGray))
-            Text(
-                note,
-                style = MaterialTheme.typography.displaySmall.copy(color = TextWhite, fontWeight = FontWeight.ExtraBold),
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
+private fun fractionOf(midi: Int, minMidi: Int, maxMidi: Int): Float =
+    ((midi - minMidi).toFloat() / (maxMidi - minMidi)).coerceIn(0f, 1f)

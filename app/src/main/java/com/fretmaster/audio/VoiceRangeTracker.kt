@@ -4,7 +4,8 @@ import kotlin.math.roundToInt
 
 /**
  * Collects the pitch frames of a voice scan and reports the lowest and highest
- * notes that were actually heard.
+ * notes that were actually heard, plus the comfortable range where the singer
+ * spent most of their time.
  *
  * A voice scan does not need a perfectly held note: humming a melody is enough.
  * Every frame is counted, notes must be held for a few frames to count (which
@@ -17,10 +18,18 @@ class VoiceRangeTracker(
     private val maxListenMs: Long = 20_000L,
     private val minFramesPerNote: Int = 3,
     private val warmupMs: Long = 120L,
+    private val comfortTrim: Float = 0.10f,
 ) {
 
     sealed interface Finish {
-        data class Range(val lowMidi: Int, val highMidi: Int) : Finish
+        data class Range(
+            val lowMidi: Int,
+            val highMidi: Int,
+            val comfortableLowMidi: Int,
+            val comfortableHighMidi: Int,
+            /** Time between the first and the last heard pitch frame. */
+            val voicedMs: Long,
+        ) : Finish
         data object NoVoice : Finish
     }
 
@@ -37,6 +46,7 @@ class VoiceRangeTracker(
     private val framesByNote = HashMap<Int, Int>()
     private var sampleCount = 0
     private var startMs = 0L
+    private var firstVoiceMs = 0L
     private var lastVoiceMs = 0L
     private var currentMidi: Int? = null
 
@@ -44,6 +54,7 @@ class VoiceRangeTracker(
         framesByNote.clear()
         sampleCount = 0
         startMs = nowMs
+        firstVoiceMs = 0L
         lastVoiceMs = nowMs
         currentMidi = null
     }
@@ -53,6 +64,7 @@ class VoiceRangeTracker(
         if (nowMs - startMs < warmupMs) return
         val rounded = midi.roundToInt().coerceIn(MIN_MIDI, MAX_MIDI)
         framesByNote[rounded] = (framesByNote[rounded] ?: 0) + 1
+        if (sampleCount == 0) firstVoiceMs = nowMs
         sampleCount++
         lastVoiceMs = nowMs
         currentMidi = rounded
@@ -68,18 +80,13 @@ class VoiceRangeTracker(
             return if (elapsed >= maxListenMs) Finish.NoVoice else null
         }
         val range = finishRange() ?: return null
-        if (elapsed >= maxListenMs) return Finish.Range(range.first, range.second)
-        if (elapsed >= minListenMs && nowMs - lastVoiceMs >= silenceFinishMs) {
-            return Finish.Range(range.first, range.second)
-        }
+        if (elapsed >= maxListenMs) return range
+        if (elapsed >= minListenMs && nowMs - lastVoiceMs >= silenceFinishMs) return range
         return null
     }
 
     /** The player tapped Finish; use whatever was heard, even a short blip. */
-    fun finish(): Finish {
-        val range = finishRange() ?: return Finish.NoVoice
-        return Finish.Range(range.first, range.second)
-    }
+    fun finish(): Finish = finishRange() ?: Finish.NoVoice
 
     fun snapshot(nowMs: Long): Snapshot {
         val live = countedRange(minFramesPerNote)
@@ -92,9 +99,50 @@ class VoiceRangeTracker(
         )
     }
 
+    /**
+     * The notes in the middle of the sung time: [comfortTrim] of the frames is
+     * trimmed from each end of the pitch distribution, so a strained edge note
+     * or a brief glitch does not define the comfortable range.
+     */
+    fun comfortableRange(): Pair<Int, Int>? {
+        if (sampleCount == 0 || framesByNote.isEmpty()) return null
+        val notes = framesByNote.entries.sortedBy { it.key }
+        val trim = (sampleCount * comfortTrim).toInt()
+
+        var acc = 0
+        var low = notes.first().key
+        for ((midi, frames) in notes) {
+            acc += frames
+            if (acc > trim) {
+                low = midi
+                break
+            }
+        }
+
+        acc = 0
+        var high = notes.last().key
+        for (index in notes.indices.reversed()) {
+            acc += notes[index].value
+            if (acc > trim) {
+                high = notes[index].key
+                break
+            }
+        }
+        return low to high
+    }
+
     /** Notes below [minFrames] are treated as detector glitches for the finish. */
-    private fun finishRange(): Pair<Int, Int>? =
-        countedRange(minFramesPerNote) ?: countedRange(1)
+    private fun finishRange(): Finish.Range? {
+        val full = countedRange(minFramesPerNote) ?: countedRange(1) ?: return null
+        val comfortable = comfortableRange() ?: full
+        return Finish.Range(
+            lowMidi = full.first,
+            highMidi = full.second,
+            comfortableLowMidi = comfortable.first,
+            comfortableHighMidi = comfortable.second,
+            voicedMs = (lastVoiceMs - firstVoiceMs).coerceAtLeast(0L),
+        )
+    }
 
     private fun countedRange(minFrames: Int): Pair<Int, Int>? {
         var low: Int? = null

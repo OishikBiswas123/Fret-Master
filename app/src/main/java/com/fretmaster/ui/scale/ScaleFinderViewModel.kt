@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
 
 enum class ScanStep { IDLE, LISTENING, COMPLETE }
 
@@ -27,11 +30,18 @@ data class ScaleFinderState(
     val currentNote: String = "",
     val currentFrequency: Float = 0f,
     val liveLowNote: String = "",
+    val liveLowMidi: Int = 0,
     val liveHighNote: String = "",
+    val liveHighMidi: Int = 0,
     val lowNote: String = "",
     val lowMidi: Int = 0,
     val highNote: String = "",
     val highMidi: Int = 0,
+    val comfortableLowNote: String = "",
+    val comfortableLowMidi: Int = 0,
+    val comfortableHighNote: String = "",
+    val comfortableHighMidi: Int = 0,
+    val shortSample: Boolean = false,
     val voiceType: VoiceType? = null,
     val elapsedMs: Int = 0,
     val error: String = "",
@@ -42,26 +52,34 @@ class ScaleFinderViewModel : ViewModel() {
     private val _state = MutableStateFlow(ScaleFinderState())
     val state: StateFlow<ScaleFinderState> = _state.asStateFlow()
 
+    /** Live microphone envelope for the scanning waveform. */
+    private val _waveform = MutableStateFlow(FloatArray(0))
+    val waveform: StateFlow<FloatArray> = _waveform.asStateFlow()
+
     private val detector = PitchDetector()
     private val recorder = AudioRecorder()
     private val tracker = VoiceRangeTracker()
     private var scanJob: Job? = null
+    private var lastEnvelope = FloatArray(0)
 
     fun startScan() {
         scanJob?.cancel()
         tracker.start(System.currentTimeMillis())
+        lastEnvelope = FloatArray(0)
+        _waveform.value = FloatArray(0)
         _state.value = ScaleFinderState(step = ScanStep.LISTENING)
 
         scanJob = viewModelScope.launch {
             try {
                 recorder.startRecording()
-                    .map { buffer -> detector.detect(buffer) }
+                    .map { buffer -> AudioFrame(detector.detect(buffer), envelopeOf(buffer)) }
                     .flowOn(Dispatchers.Default)
-                    .collect { result -> onFrame(result) }
+                    .collect { frame -> onFrame(frame) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 stopListening()
+                clearWaveform()
                 _state.update {
                     it.copy(step = ScanStep.IDLE, error = "Microphone error: ${e.message}")
                 }
@@ -69,15 +87,17 @@ class ScaleFinderViewModel : ViewModel() {
         }
     }
 
-    private fun onFrame(result: PitchResult?) {
+    private fun onFrame(frame: AudioFrame) {
         if (_state.value.step != ScanStep.LISTENING) return
         val now = System.currentTimeMillis()
-        if (result != null) tracker.onPitch(result.midi, now)
+        _waveform.value = smoothEnvelope(frame.envelope)
+        frame.pitch?.let { tracker.onPitch(it.midi, now) }
 
         when (val finish = tracker.tick(now)) {
-            is VoiceRangeTracker.Finish.Range -> completeScan(finish.lowMidi, finish.highMidi)
+            is VoiceRangeTracker.Finish.Range -> completeScan(finish)
             VoiceRangeTracker.Finish.NoVoice -> {
                 stopListening()
+                clearWaveform()
                 _state.update {
                     it.copy(
                         step = ScanStep.IDLE,
@@ -88,7 +108,7 @@ class ScaleFinderViewModel : ViewModel() {
                     )
                 }
             }
-            null -> publishProgress(result, now)
+            null -> publishProgress(frame.pitch, now)
         }
     }
 
@@ -99,7 +119,9 @@ class ScaleFinderViewModel : ViewModel() {
                 currentNote = result?.noteName ?: it.currentNote,
                 currentFrequency = result?.frequency ?: it.currentFrequency,
                 liveLowNote = snapshot.lowMidi?.let(::midiToNoteName).orEmpty(),
+                liveLowMidi = snapshot.lowMidi ?: 0,
                 liveHighNote = snapshot.highMidi?.let(::midiToNoteName).orEmpty(),
+                liveHighMidi = snapshot.highMidi ?: 0,
                 elapsedMs = snapshot.elapsedMs.toInt(),
                 error = "",
             )
@@ -110,16 +132,21 @@ class ScaleFinderViewModel : ViewModel() {
     fun finishScan() {
         if (_state.value.step != ScanStep.LISTENING) return
         when (val finish = tracker.finish()) {
-            is VoiceRangeTracker.Finish.Range -> completeScan(finish.lowMidi, finish.highMidi)
+            is VoiceRangeTracker.Finish.Range -> completeScan(finish)
             VoiceRangeTracker.Finish.NoVoice ->
                 _state.update { it.copy(error = "Sing or hum a note first, then tap Finish.") }
         }
     }
 
-    private fun completeScan(lowMidi: Int, highMidi: Int) {
+    private fun completeScan(finish: VoiceRangeTracker.Finish.Range) {
         stopListening()
-        val low = lowMidi.coerceIn(MIN_MIDI, MAX_MIDI)
-        val high = maxOf(highMidi.coerceIn(MIN_MIDI, MAX_MIDI), low)
+        clearWaveform()
+
+        val low = finish.lowMidi.coerceIn(MIN_MIDI, MAX_MIDI)
+        val high = maxOf(finish.highMidi.coerceIn(MIN_MIDI, MAX_MIDI), low)
+        val comfortableLow = finish.comfortableLowMidi.coerceIn(low, high)
+        val comfortableHigh = finish.comfortableHighMidi.coerceIn(comfortableLow, high)
+
         _state.update {
             it.copy(
                 step = ScanStep.COMPLETE,
@@ -127,12 +154,24 @@ class ScaleFinderViewModel : ViewModel() {
                 lowMidi = low,
                 highNote = midiToNoteName(high),
                 highMidi = high,
-                // A note or two is not enough to name a voice type honestly.
-                voiceType = if (high - low >= MIN_VOICE_TYPE_SPAN) classifyVoiceType(low, high) else null,
+                comfortableLowNote = midiToNoteName(comfortableLow),
+                comfortableLowMidi = comfortableLow,
+                comfortableHighNote = midiToNoteName(comfortableHigh),
+                comfortableHighMidi = comfortableHigh,
+                shortSample = finish.voicedMs < SHORT_SAMPLE_MS,
+                // A voice type only makes sense when the comfortable range is
+                // wide enough to say something honest about the voice.
+                voiceType = if (comfortableHigh - comfortableLow >= MIN_VOICE_TYPE_SPAN) {
+                    classifyVoiceType(comfortableLow, comfortableHigh)
+                } else {
+                    null
+                },
                 currentNote = "",
                 currentFrequency = 0f,
                 liveLowNote = "",
+                liveLowMidi = 0,
                 liveHighNote = "",
+                liveHighMidi = 0,
                 elapsedMs = 0,
                 error = "",
             )
@@ -141,6 +180,7 @@ class ScaleFinderViewModel : ViewModel() {
 
     fun cancelScan() {
         stopListening()
+        clearWaveform()
         _state.update {
             if (it.step == ScanStep.LISTENING) {
                 it.copy(
@@ -148,7 +188,9 @@ class ScaleFinderViewModel : ViewModel() {
                     currentNote = "",
                     currentFrequency = 0f,
                     liveLowNote = "",
+                    liveLowMidi = 0,
                     liveHighNote = "",
+                    liveHighMidi = 0,
                     elapsedMs = 0,
                     error = "",
                 )
@@ -160,6 +202,7 @@ class ScaleFinderViewModel : ViewModel() {
 
     fun reset() {
         stopListening()
+        clearWaveform()
         _state.value = ScaleFinderState()
     }
 
@@ -168,14 +211,63 @@ class ScaleFinderViewModel : ViewModel() {
         scanJob = null
     }
 
+    private fun clearWaveform() {
+        lastEnvelope = FloatArray(0)
+        _waveform.value = FloatArray(0)
+    }
+
+    /**
+     * Peak-per-slice envelope of the raw microphone buffer, scaled and
+     * square-rooted so quiet humming is visible without noise filling the box.
+     */
+    private fun envelopeOf(buffer: ShortArray): FloatArray {
+        val bars = FloatArray(WAVEFORM_BARS)
+        if (buffer.isEmpty()) return bars
+        val slice = buffer.size.toFloat() / WAVEFORM_BARS
+        for (index in 0 until WAVEFORM_BARS) {
+            val start = (index * slice).toInt().coerceIn(0, buffer.size)
+            val end = ((index + 1) * slice).toInt().coerceIn(start, buffer.size)
+            var peak = 0
+            for (sample in start until end) {
+                val value = abs(buffer[sample].toInt())
+                if (value > peak) peak = value
+            }
+            bars[index] = if (peak < WAVEFORM_NOISE_FLOOR) {
+                0f
+            } else {
+                sqrt((peak / 32768f * WAVEFORM_GAIN).coerceIn(0f, 1f))
+            }
+        }
+        return bars
+    }
+
+    /** Fast attack, soft decay, so the waveform follows the voice smoothly. */
+    private fun smoothEnvelope(raw: FloatArray): FloatArray {
+        val previous = lastEnvelope
+        val smoothed = FloatArray(raw.size) { index ->
+            val decayed = if (index < previous.size) previous[index] * WAVEFORM_DECAY else 0f
+            max(raw[index], decayed)
+        }
+        lastEnvelope = smoothed
+        return smoothed
+    }
+
     override fun onCleared() {
         super.onCleared()
         scanJob?.cancel()
     }
 
+    private class AudioFrame(val pitch: PitchResult?, val envelope: FloatArray)
+
     private companion object {
         const val MIN_MIDI = 24
         const val MAX_MIDI = 96
-        const val MIN_VOICE_TYPE_SPAN = 4
+        const val MIN_VOICE_TYPE_SPAN = 5
+        const val SHORT_SAMPLE_MS = 2_000L
+
+        const val WAVEFORM_BARS = 56
+        const val WAVEFORM_GAIN = 4f
+        const val WAVEFORM_NOISE_FLOOR = 180
+        const val WAVEFORM_DECAY = 0.82f
     }
 }
