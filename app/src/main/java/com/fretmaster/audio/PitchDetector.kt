@@ -109,8 +109,8 @@ class PitchDetector(
     companion object {
         private const val MIN_FREQUENCY = 60f
         private const val MAX_FREQUENCY = 1500f
-        private const val MIN_RMS = 0.008f
-        private const val CLARITY_THRESHOLD = 0.72f
+        private const val MIN_RMS = 0.005f
+        private const val CLARITY_THRESHOLD = 0.65f
         private const val MAX_WINDOW = 4096
 
         fun centsOff(frequency: Float, targetMidi: Int, a4: Float = 440f): Float {

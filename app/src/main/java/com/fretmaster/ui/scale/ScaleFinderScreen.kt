@@ -109,7 +109,7 @@ fun ScaleFinderScreen(
         ) {
             StudioHeroPanel(
                 "Voice scan",
-                "Sing your lowest and highest comfortable notes, then apply a suggested key.",
+                "Sing or hum across your range, then apply a suggested key.",
                 Icons.Default.GraphicEq,
                 ElectricBlue,
             )
@@ -128,20 +128,13 @@ fun ScaleFinderScreen(
                 ScanStep.IDLE -> IdleContent {
                     if (micPermission.isGranted) viewModel.startScan() else micPermission.requestPermission()
                 }
-                ScanStep.SCANNING_LOW -> ScanningContent(
-                    phase = "lowest",
+                ScanStep.LISTENING -> ScanningContent(
                     currentNote = state.currentNote,
                     frequency = state.currentFrequency,
+                    liveLowNote = state.liveLowNote,
+                    liveHighNote = state.liveHighNote,
                     elapsedMs = state.elapsedMs,
-                    onStop = viewModel::finishPhase,
-                    onCancel = viewModel::cancelScan,
-                )
-                ScanStep.SCANNING_HIGH -> ScanningContent(
-                    phase = "highest",
-                    currentNote = state.currentNote,
-                    frequency = state.currentFrequency,
-                    elapsedMs = state.elapsedMs,
-                    onStop = viewModel::finishPhase,
+                    onFinish = viewModel::finishScan,
                     onCancel = viewModel::cancelScan,
                 )
                 ScanStep.COMPLETE -> ResultContent(
@@ -168,7 +161,8 @@ private fun IdleContent(onStart: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Sing your lowest comfortable note, then your highest. Hold each one steady until it advances.",
+            "Sing or hum a few notes, going from your lowest comfortable note up to your highest. " +
+                "No steady note needed — the scan follows you.",
             style = MaterialTheme.typography.bodyLarge.copy(color = TextGray),
         )
         Spacer(Modifier.height(22.dp))
@@ -187,11 +181,12 @@ private fun IdleContent(onStart: () -> Unit) {
 
 @Composable
 private fun ScanningContent(
-    phase: String,
     currentNote: String,
     frequency: Float,
+    liveLowNote: String,
+    liveHighNote: String,
     elapsedMs: Int,
-    onStop: () -> Unit,
+    onFinish: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val pulse by animateFloatAsState(
@@ -199,12 +194,18 @@ private fun ScanningContent(
         animationSpec = tween(300),
         label = "pulse",
     )
-    val progress = (elapsedMs / 9000f).coerceIn(0f, 1f)
+    val progress = (elapsedMs / 20_000f).coerceIn(0f, 1f)
 
     StudioPanel(accent = ElectricBlue) {
         Text(
-            if (phase == "lowest") "Sing your lowest note" else "Sing your highest note",
+            "Sing or hum your range",
             style = MaterialTheme.typography.titleLarge.copy(color = TextWhite, fontWeight = FontWeight.Bold),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Start low, slide up to your highest comfortable note.",
+            style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(22.dp))
@@ -225,12 +226,17 @@ private fun ScanningContent(
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Text(
-            if (frequency > 0) "%.1f Hz".format(frequency) else "Hold the note steady",
+            if (frequency > 0) "%.1f Hz".format(frequency) else "Listening…",
             style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
-        Spacer(Modifier.height(10.dp))
-        // Simple progress track.
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            LiveNoteChip("Lowest so far", liveLowNote, Modifier.weight(1f))
+            LiveNoteChip("Highest so far", liveHighNote, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
+        // Simple progress track toward the listening cap.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -248,23 +254,48 @@ private fun ScanningContent(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Auto-advances when the note is steady",
+            "Finishes by itself when you pause, or tap Finish when you're done.",
             style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
             modifier = Modifier.align(Alignment.CenterHorizontally),
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(18.dp))
         Button(
-            onClick = onStop,
+            onClick = onFinish,
             modifier = Modifier.fillMaxWidth().height(56.dp),
             shape = StudioShape,
             colors = ButtonDefaults.buttonColors(containerColor = BrassGold),
         ) {
             Icon(Icons.Default.Stop, contentDescription = null)
             Spacer(Modifier.size(8.dp))
-            Text("Use this note", color = Color(0xFF171207))
+            Text("Finish scan", color = Color(0xFF171207))
         }
         TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Cancel scan", color = TextGray)
+        }
+    }
+}
+
+@Composable
+private fun LiveNoteChip(label: String, note: String, modifier: Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = StudioShape,
+        color = RaisedSurface,
+        border = BorderStroke(1.dp, StrokeSubtle),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall.copy(color = TextGray))
+            Text(
+                note.ifEmpty { "—" },
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = if (note.isEmpty()) TextGray else BrassGold,
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+            )
         }
     }
 }
@@ -291,6 +322,14 @@ private fun ResultContent(
         }
         Spacer(Modifier.height(16.dp))
         RangeBar(lowMidi = lowMidi, highMidi = highMidi)
+        if (voiceType == null) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "That was a short range. Scan again and hum from your lowest note all the way up " +
+                    "to your highest to get a voice type and suggested keys.",
+                style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+            )
+        }
         voiceType?.let { vt ->
             Spacer(Modifier.height(16.dp))
             Surface(shape = StudioShape, color = RaisedSurface, border = BorderStroke(1.dp, StrokeSubtle)) {

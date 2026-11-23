@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.fretmaster.audio.AudioRecorder
 import com.fretmaster.audio.PitchDetector
 import com.fretmaster.audio.PitchResult
+import com.fretmaster.audio.VoiceRangeTracker
 import com.fretmaster.data.model.VoiceType
 import com.fretmaster.data.model.classifyVoiceType
 import com.fretmaster.music.midiToNoteName
@@ -18,14 +19,15 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
-enum class ScanStep { IDLE, SCANNING_LOW, SCANNING_HIGH, COMPLETE }
+enum class ScanStep { IDLE, LISTENING, COMPLETE }
 
 data class ScaleFinderState(
     val step: ScanStep = ScanStep.IDLE,
     val currentNote: String = "",
     val currentFrequency: Float = 0f,
+    val liveLowNote: String = "",
+    val liveHighNote: String = "",
     val lowNote: String = "",
     val lowMidi: Int = 0,
     val highNote: String = "",
@@ -42,154 +44,111 @@ class ScaleFinderViewModel : ViewModel() {
 
     private val detector = PitchDetector()
     private val recorder = AudioRecorder()
+    private val tracker = VoiceRangeTracker()
     private var scanJob: Job? = null
-
-    private data class Sample(val midi: Double, val timeMs: Long)
-
-    private val samples = mutableListOf<Sample>()
-    private var phaseStartMs = 0L
 
     fun startScan() {
         scanJob?.cancel()
-        samples.clear()
-        _state.value = ScaleFinderState(step = ScanStep.SCANNING_LOW)
-        phaseStartMs = System.currentTimeMillis()
+        tracker.start(System.currentTimeMillis())
+        _state.value = ScaleFinderState(step = ScanStep.LISTENING)
 
         scanJob = viewModelScope.launch {
             try {
                 recorder.startRecording()
                     .map { buffer -> detector.detect(buffer) }
                     .flowOn(Dispatchers.Default)
-                    .collect { result -> onPitch(result) }
+                    .collect { result -> onFrame(result) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                stopListening()
                 _state.update {
-                    it.copy(error = "Microphone error: ${e.message}", step = ScanStep.IDLE)
+                    it.copy(step = ScanStep.IDLE, error = "Microphone error: ${e.message}")
                 }
             }
         }
     }
 
-    private fun onPitch(result: PitchResult?) {
-        val current = _state.value
-        if (current.step != ScanStep.SCANNING_LOW && current.step != ScanStep.SCANNING_HIGH) return
-
+    private fun onFrame(result: PitchResult?) {
+        if (_state.value.step != ScanStep.LISTENING) return
         val now = System.currentTimeMillis()
-        val elapsed = (now - phaseStartMs).toInt()
+        if (result != null) tracker.onPitch(result.midi, now)
 
-        if (result != null) {
-            if (samples.size >= MAX_SAMPLES) samples.removeAt(0)
-            samples.add(Sample(result.midi, now))
-            _state.update {
-                it.copy(
-                    currentNote = result.noteName,
-                    currentFrequency = result.frequency,
-                    elapsedMs = elapsed,
-                    error = "",
-                )
-            }
-            val stable = stableMidi()
-            if (stable != null && elapsed >= MIN_PHASE_MS) {
-                completePhase(stable)
-                return
-            }
-        } else {
-            _state.update { it.copy(elapsedMs = elapsed) }
-        }
-
-        if (elapsed >= MAX_PHASE_MS) {
-            val midi = stableMidi(relaxed = true)
-            if (midi != null) {
-                completePhase(midi)
-            } else {
-                val phase = if (current.step == ScanStep.SCANNING_LOW) "lowest" else "highest"
-                cancelScan()
+        when (val finish = tracker.tick(now)) {
+            is VoiceRangeTracker.Finish.Range -> completeScan(finish.lowMidi, finish.highMidi)
+            VoiceRangeTracker.Finish.NoVoice -> {
+                stopListening()
                 _state.update {
                     it.copy(
                         step = ScanStep.IDLE,
-                        error = "Could not hear a steady $phase note. Try again and hold the note longer.",
-                    )
-                }
-            }
-        }
-    }
-
-    /** Called by the "next step" button to accept the note currently being held. */
-    fun finishPhase() {
-        val current = _state.value
-        if (current.step != ScanStep.SCANNING_LOW && current.step != ScanStep.SCANNING_HIGH) return
-        val midi = stableMidi(relaxed = true)
-        if (midi == null) {
-            _state.update { it.copy(error = "Hold a steady note for a moment, then tap again.") }
-            return
-        }
-        completePhase(midi)
-    }
-
-    private fun completePhase(midi: Double) {
-        val rounded = midi.roundToInt().coerceIn(24, 96)
-        when (_state.value.step) {
-            ScanStep.SCANNING_LOW -> {
-                _state.update {
-                    it.copy(
-                        lowNote = midiToNoteName(rounded),
-                        lowMidi = rounded,
-                        step = ScanStep.SCANNING_HIGH,
                         currentNote = "",
                         currentFrequency = 0f,
                         elapsedMs = 0,
-                        error = "",
+                        error = "Couldn't hear anything. Move closer to the mic and sing or hum a little louder.",
                     )
                 }
-                resetPhase()
             }
-            ScanStep.SCANNING_HIGH -> {
-                val low = _state.value.lowMidi
-                val high = maxOf(rounded, low)
-                val voice = classifyVoiceType(low, high)
-                _state.update {
-                    it.copy(
-                        highNote = midiToNoteName(high),
-                        highMidi = high,
-                        step = ScanStep.COMPLETE,
-                        voiceType = voice,
-                        currentNote = "",
-                        currentFrequency = 0f,
-                        error = "",
-                    )
-                }
-                stopListening()
-            }
-            else -> Unit
+            null -> publishProgress(result, now)
         }
     }
 
-    private fun resetPhase() {
-        samples.clear()
-        phaseStartMs = System.currentTimeMillis()
+    private fun publishProgress(result: PitchResult?, now: Long) {
+        val snapshot = tracker.snapshot(now)
+        _state.update {
+            it.copy(
+                currentNote = result?.noteName ?: it.currentNote,
+                currentFrequency = result?.frequency ?: it.currentFrequency,
+                liveLowNote = snapshot.lowMidi?.let(::midiToNoteName).orEmpty(),
+                liveHighNote = snapshot.highMidi?.let(::midiToNoteName).orEmpty(),
+                elapsedMs = snapshot.elapsedMs.toInt(),
+                error = "",
+            )
+        }
     }
 
-    private fun stableMidi(relaxed: Boolean = false): Double? {
-        val now = System.currentTimeMillis()
-        val recent = samples.filter { now - it.timeMs <= STABILITY_WINDOW_MS }
-        val required = if (relaxed) 3 else 6
-        if (recent.size < required) return null
-        val values = recent.map { it.midi }.sorted()
-        val spread = values.last() - values.first()
-        val maxSpread = if (relaxed) 3.0 else 1.2
-        if (spread > maxSpread) return null
-        return values[values.size / 2]
+    /** The "Finish scan" button: keep whatever range was heard so far. */
+    fun finishScan() {
+        if (_state.value.step != ScanStep.LISTENING) return
+        when (val finish = tracker.finish()) {
+            is VoiceRangeTracker.Finish.Range -> completeScan(finish.lowMidi, finish.highMidi)
+            VoiceRangeTracker.Finish.NoVoice ->
+                _state.update { it.copy(error = "Sing or hum a note first, then tap Finish.") }
+        }
+    }
+
+    private fun completeScan(lowMidi: Int, highMidi: Int) {
+        stopListening()
+        val low = lowMidi.coerceIn(MIN_MIDI, MAX_MIDI)
+        val high = maxOf(highMidi.coerceIn(MIN_MIDI, MAX_MIDI), low)
+        _state.update {
+            it.copy(
+                step = ScanStep.COMPLETE,
+                lowNote = midiToNoteName(low),
+                lowMidi = low,
+                highNote = midiToNoteName(high),
+                highMidi = high,
+                // A note or two is not enough to name a voice type honestly.
+                voiceType = if (high - low >= MIN_VOICE_TYPE_SPAN) classifyVoiceType(low, high) else null,
+                currentNote = "",
+                currentFrequency = 0f,
+                liveLowNote = "",
+                liveHighNote = "",
+                elapsedMs = 0,
+                error = "",
+            )
+        }
     }
 
     fun cancelScan() {
         stopListening()
         _state.update {
-            if (it.step == ScanStep.SCANNING_LOW || it.step == ScanStep.SCANNING_HIGH) {
+            if (it.step == ScanStep.LISTENING) {
                 it.copy(
                     step = ScanStep.IDLE,
                     currentNote = "",
                     currentFrequency = 0f,
+                    liveLowNote = "",
+                    liveHighNote = "",
                     elapsedMs = 0,
                     error = "",
                 )
@@ -207,7 +166,6 @@ class ScaleFinderViewModel : ViewModel() {
     private fun stopListening() {
         scanJob?.cancel()
         scanJob = null
-        samples.clear()
     }
 
     override fun onCleared() {
@@ -216,9 +174,8 @@ class ScaleFinderViewModel : ViewModel() {
     }
 
     private companion object {
-        const val MIN_PHASE_MS = 1200
-        const val MAX_PHASE_MS = 9000
-        const val STABILITY_WINDOW_MS = 1400L
-        const val MAX_SAMPLES = 120
+        const val MIN_MIDI = 24
+        const val MAX_MIDI = 96
+        const val MIN_VOICE_TYPE_SPAN = 4
     }
 }
