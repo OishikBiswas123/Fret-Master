@@ -62,7 +62,7 @@ val features = listOf(
     FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, BrassGold, "transposer"),
     FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, ElectricBlue, "scale_finder"),
     FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonPink, "metronome"),
-    FeatureItem("Guitar Tuner", "Lock onto each string with a clean visual pitch meter.", Icons.Default.Tune, FretGreen, "tuner"),
+    FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, FretGreen, "tuner"),
     FeatureItem("Chord Lessons", "Browse chord shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, Color(0xFFB796F6), "learner"),
 )
 

@@ -13,6 +13,7 @@ import kotlin.coroutines.coroutineContext
 
 class AudioRecorder(
     private val sampleRate: Int = 44100,
+    private val frameSize: Int = 2048,
 ) {
     private val minBufferSize = AudioRecord.getMinBufferSize(
         sampleRate,
@@ -39,9 +40,9 @@ class AudioRecorder(
             throw IllegalStateException("Microphone is busy or unavailable")
         }
 
-        // A short 2048-sample window (≈46 ms) keeps the tuner responsive while
-        // still resolving the low E string.
-        val buffer = ShortArray(2048)
+        // 4096 samples (≈93 ms) is enough to resolve a low bass E at 41 Hz while
+        // still feeling responsive. Scale Finder keeps its shorter window.
+        val buffer = ShortArray(frameSize)
 
         try {
             record.startRecording()

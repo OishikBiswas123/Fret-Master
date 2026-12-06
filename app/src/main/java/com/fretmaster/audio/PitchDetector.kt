@@ -23,10 +23,14 @@ class PitchDetector(
     private val a4: Float = 440f,
 ) {
 
-    fun detect(audioBuffer: ShortArray): PitchResult? {
+    fun detect(
+        audioBuffer: ShortArray,
+        minFrequency: Float = MIN_FREQUENCY,
+        maxWindow: Int = MAX_WINDOW,
+    ): PitchResult? {
         if (audioBuffer.size < 512) return null
 
-        val windowSize = minOf(audioBuffer.size, MAX_WINDOW)
+        val windowSize = minOf(audioBuffer.size, maxWindow)
         val samples = FloatArray(windowSize)
         var energy = 0f
         for (i in 0 until windowSize) {
@@ -44,7 +48,7 @@ class PitchDetector(
         for (i in 0 until windowSize) samples[i] -= mean
 
         val minLag = (sampleRate / MAX_FREQUENCY).toInt().coerceAtLeast(2)
-        val maxLag = (sampleRate / MIN_FREQUENCY).toInt().coerceAtMost(windowSize / 2)
+        val maxLag = (sampleRate / minFrequency).toInt().coerceAtMost(windowSize / 2)
         if (maxLag <= minLag) return null
 
         val nsdf = FloatArray(maxLag + 2)
@@ -81,7 +85,7 @@ class PitchDetector(
 
         val refinedLag = parabolicInterpolation(nsdf, bestLag) ?: bestLag.toFloat()
         val frequency = sampleRate / refinedLag
-        if (frequency < MIN_FREQUENCY || frequency > MAX_FREQUENCY) return null
+        if (frequency < minFrequency || frequency > MAX_FREQUENCY) return null
 
         val midi = 12.0 * Math.log((frequency / a4).toDouble()) / Math.log(2.0) + 69.0
         val midiRounded = Math.round(midi).toInt()

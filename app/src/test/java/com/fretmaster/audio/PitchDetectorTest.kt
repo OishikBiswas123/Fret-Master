@@ -17,9 +17,9 @@ class PitchDetectorTest {
         }
     }
 
-    private fun assertDetects(frequency: Float) {
+    private fun assertDetects(frequency: Float, minFrequency: Float = 60f) {
         val detector = PitchDetector(sampleRate)
-        val result = detector.detect(sine(frequency))
+        val result = detector.detect(sine(frequency), minFrequency = minFrequency, maxWindow = 4096)
         assertNotNull("no pitch detected for $frequency Hz", result)
         val errorCents = 1200.0 * kotlin.math.log2(result!!.frequency / frequency)
         assertTrue(
@@ -37,6 +37,14 @@ class PitchDetectorTest {
         assertDetects(246.94f)
         assertDetects(329.63f)
         assertDetects(440.0f)
+    }
+
+    @Test
+    fun `detects low bass frequencies with the extended window`() {
+        assertDetects(41.2f, minFrequency = 35f)
+        assertDetects(55.0f, minFrequency = 35f)
+        assertDetects(73.42f, minFrequency = 35f)
+        assertDetects(98.0f, minFrequency = 35f)
     }
 
     @Test
