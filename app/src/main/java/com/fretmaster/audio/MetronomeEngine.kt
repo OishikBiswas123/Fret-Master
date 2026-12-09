@@ -1,21 +1,28 @@
 package com.fretmaster.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import com.fretmaster.R
 import com.fretmaster.data.model.ClickSound
 import com.fretmaster.data.model.Subdivision
 import com.fretmaster.data.model.TimeSignature
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.sin
 
-class MetronomeEngine {
+class MetronomeEngine(context: Context) {
 
     private val sampleRate = 44100
+    private val appContext = context.applicationContext
     private var timingThread: Thread? = null
 
     @Volatile private var running = false
@@ -34,8 +41,15 @@ class MetronomeEngine {
 
     data class BeatState(val measure: Int, val beat: Int, val totalBeats: Int, val isAccent: Boolean)
 
+    /** PCM decoded once from res/raw, so playback never touches the filesystem. */
+    private val samples: Map<ClickSound, ShortArray> = ClickSound.entries.associateWith { sound ->
+        runCatching { loadSample(sound) }.getOrElse { fallbackClick() }
+    }
+
     /** One cached AudioTrack per click variant, so clicks never allocate during playback. */
-    private val tracks = mutableMapOf<Pair<ClickSound, Boolean>, AudioTrack>()
+    private val tracks = mutableMapOf<TrackKey, AudioTrack>()
+
+    private data class TrackKey(val sound: ClickSound, val accent: Boolean, val preview: Boolean)
 
     fun start(
         bpm: Int,
@@ -75,6 +89,16 @@ class MetronomeEngine {
         this.clickSound = clickSound
         this.accentVolume = accentVolume.coerceIn(0f, 1f)
         this.regularVolume = regularVolume.coerceIn(0f, 1f)
+    }
+
+    /** Plays one click immediately, without starting the metronome. */
+    fun preview(sound: ClickSound, volume: Float) {
+        playClick(
+            sound = sound,
+            accent = false,
+            volume = volume.coerceIn(PREVIEW_MIN_VOLUME, 1f),
+            preview = true,
+        )
     }
 
     fun stop() {
@@ -155,9 +179,14 @@ class MetronomeEngine {
         _isPlaying.value = false
     }
 
-    private fun playClick(sound: ClickSound, accent: Boolean, volume: Float) {
+    private fun playClick(
+        sound: ClickSound,
+        accent: Boolean,
+        volume: Float,
+        preview: Boolean = false,
+    ) {
         if (volume <= 0.001f) return
-        val track = trackFor(sound, accent) ?: return
+        val track = trackFor(sound, accent, preview) ?: return
         try {
             track.setVolume(volume)
             track.stop()
@@ -168,11 +197,11 @@ class MetronomeEngine {
     }
 
     @Synchronized
-    private fun trackFor(sound: ClickSound, accent: Boolean): AudioTrack? {
-        val key = sound to accent
+    private fun trackFor(sound: ClickSound, accent: Boolean, preview: Boolean): AudioTrack? {
+        val key = TrackKey(sound, accent, preview)
         tracks[key]?.let { return it }
         return try {
-            val buffer = generateClick(sound, accent)
+            val buffer = samples[sound] ?: return null
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -198,51 +227,69 @@ class MetronomeEngine {
         }
     }
 
-    private fun generateClick(sound: ClickSound, isAccent: Boolean): ShortArray {
-        val durationMs = if (isAccent) 40 else 25
-        val numSamples = sampleRate * durationMs / 1000
-        val buffer = ShortArray(numSamples)
-        val gain = (if (isAccent) 1.0f else 0.72f) * 0.8f
+    private fun loadSample(sound: ClickSound): ShortArray {
+        val resId = when (sound) {
+            ClickSound.WOOD_BLOCK -> R.raw.click_woodblock
+            ClickSound.COWBELL -> R.raw.click_cowbell
+            ClickSound.STICK_CLICK -> R.raw.click_stick
+            ClickSound.ELECTRONIC -> R.raw.click_electronic
+            ClickSound.HI_HAT -> R.raw.click_hihat
+            ClickSound.SNARE -> R.raw.click_snare
+        }
+        return appContext.resources.openRawResource(resId).use(::decodeWav)
+    }
 
-        for (i in 0 until numSamples) {
-            val t = i.toDouble() / sampleRate
-            val envelope = exp(-15.0 * t)
+    /** Reads a canonical 16-bit mono WAV from our res/raw click assets. */
+    private fun decodeWav(input: InputStream): ShortArray {
+        val bytes = input.readBytes()
+        require(bytes.size >= 12) { "Click sample is too short" }
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        var pos = 12
+        var dataOffset = -1
+        var dataSize = 0
+        var formatOk = false
 
-            val sample = when (sound) {
-                ClickSound.WOOD_BLOCK -> {
-                    val noise = (Math.random() * 2 - 1)
-                    val freq = 600.0 + Math.random() * 400.0
-                    (noise * sin(2.0 * PI * freq * t)).toFloat() * envelope.toFloat()
+        while (pos + 8 <= bytes.size) {
+            val chunkId = String(bytes, pos, 4, Charsets.US_ASCII)
+            val chunkSize = buffer.getInt(pos + 4)
+            if (chunkSize < 0) return fallbackClick()
+            when (chunkId) {
+                "fmt " -> {
+                    if (chunkSize >= 16) {
+                        val channels = buffer.getShort(pos + 10).toInt()
+                        val rate = buffer.getInt(pos + 12)
+                        val bits = buffer.getShort(pos + 22).toInt()
+                        formatOk = channels == 1 && rate == sampleRate && bits == 16
+                    }
                 }
-                ClickSound.COWBELL -> {
-                    val freq = if (isAccent) 1200.0 else 800.0
-                    (sin(2.0 * PI * freq * t) + 0.3 * sin(2.0 * PI * freq * 2.0 * t)).toFloat() * envelope.toFloat()
-                }
-                ClickSound.STICK_CLICK -> {
-                    if (t < 0.003) (1.0 - t / 0.003).toFloat() else 0f
-                }
-                ClickSound.ELECTRONIC -> {
-                    val freq = if (isAccent) 1500.0 else 1000.0
-                    (if (sin(2.0 * PI * freq * t) > 0) 1f else -1f) * envelope.toFloat() * 0.5f
-                }
-                ClickSound.HI_HAT -> {
-                    val noise = (Math.random() * 2 - 1).toFloat()
-                    noise * exp(-25.0 * t).toFloat()
-                }
-                ClickSound.SNARE -> {
-                    val noise = (Math.random() * 2 - 1).toFloat() * 0.7f
-                    val tone = sin(2.0 * PI * 200.0 * t).toFloat() * 0.3f
-                    (noise + tone) * exp(-18.0 * t).toFloat()
+                "data" -> {
+                    dataOffset = pos + 8
+                    dataSize = chunkSize.coerceAtMost(bytes.size - dataOffset)
+                    break
                 }
             }
-
-            buffer[i] = (sample * gain * Short.MAX_VALUE.toFloat()).toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            pos += 8 + chunkSize + (chunkSize and 1)
         }
-        return buffer
+
+        if (!formatOk || dataOffset < 0 || dataSize < 2) return fallbackClick()
+        return ShortArray(dataSize / 2) { index ->
+            buffer.getShort(dataOffset + index * 2)
+        }
+    }
+
+    /** Last-resort soft sine click if an asset cannot be decoded. */
+    private fun fallbackClick(): ShortArray {
+        val numSamples = sampleRate * 60 / 1000
+        return ShortArray(numSamples) { index ->
+            val t = index.toDouble() / sampleRate
+            val attack = min(1.0, t / 0.004)
+            val envelope = attack * exp(-55.0 * t)
+            (sin(2.0 * PI * 880.0 * t) * envelope * 0.6 * Short.MAX_VALUE).toInt().toShort()
+        }
     }
 
     private companion object {
         const val SUBDIVISION_VOLUME = 0.55f
+        const val PREVIEW_MIN_VOLUME = 0.35f
     }
 }

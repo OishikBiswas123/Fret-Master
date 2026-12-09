@@ -279,11 +279,14 @@ private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, 
 private fun BpmDisplay(bpm: Int, onIncrement: () -> Unit, onDecrement: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         IconButton(onClick = onDecrement) { Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = TextGray) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(112.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(136.dp)) {
             Text(
                 "$bpm",
                 style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 54.sp, color = TextWhite),
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.fillMaxWidth(),
             )
             Text("BPM", style = MaterialTheme.typography.labelLarge.copy(color = BrassGold))
         }

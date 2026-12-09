@@ -9,11 +9,17 @@ import com.fretmaster.data.model.ClickSound
 import com.fretmaster.data.model.MetronomePreset
 import com.fretmaster.data.model.Subdivision
 import com.fretmaster.data.model.TimeSignature
+import com.fretmaster.data.repository.MetronomeSettings
 import com.fretmaster.data.repository.PresetStore
+import com.fretmaster.data.repository.SettingsStore
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -39,11 +45,27 @@ data class MetronomeUiState(
     val showSoundPicker: Boolean = false,
 )
 
-class MetronomeViewModel(private val presetStore: PresetStore) : ViewModel() {
+@OptIn(FlowPreview::class)
+class MetronomeViewModel(
+    private val presetStore: PresetStore,
+    private val settingsStore: SettingsStore,
+    private val engine: MetronomeEngine,
+) : ViewModel() {
 
-    private val engine = MetronomeEngine()
+    private val saved = settingsStore.settings.value.metronome
 
-    private val _state = MutableStateFlow(MetronomeUiState(presets = presetStore.load()))
+    private val _state = MutableStateFlow(
+        MetronomeUiState(
+            bpm = saved.bpm,
+            timeSignature = saved.timeSignature,
+            subdivision = saved.subdivision,
+            clickSound = saved.clickSound,
+            accentVolume = saved.accentVolume,
+            regularVolume = saved.regularVolume,
+            hapticOnAccent = saved.hapticOnAccent,
+            presets = presetStore.load(),
+        )
+    )
     val state: StateFlow<MetronomeUiState> = _state.asStateFlow()
 
     init {
@@ -60,6 +82,15 @@ class MetronomeViewModel(private val presetStore: PresetStore) : ViewModel() {
                         )
                     }
                 }
+        }
+
+        // Persist the practice settings, but only after the user stops dragging.
+        viewModelScope.launch {
+            _state
+                .map { it.toSettings() }
+                .distinctUntilChanged()
+                .debounce(PERSIST_DEBOUNCE_MS)
+                .collect { settingsStore.setMetronome(it) }
         }
     }
 
@@ -106,6 +137,7 @@ class MetronomeViewModel(private val presetStore: PresetStore) : ViewModel() {
     fun setClickSound(sound: ClickSound) {
         _state.update { it.copy(clickSound = sound, showSoundPicker = false) }
         pushToEngine()
+        engine.preview(sound, _state.value.regularVolume)
     }
 
     fun setAccentVolume(v: Float) {
@@ -216,18 +248,34 @@ class MetronomeViewModel(private val presetStore: PresetStore) : ViewModel() {
     }
 
     override fun onCleared() {
+        settingsStore.setMetronome(_state.value.toSettings())
         super.onCleared()
         engine.release()
     }
 
+    private fun MetronomeUiState.toSettings() = MetronomeSettings(
+        bpm = bpm,
+        timeSignature = timeSignature,
+        subdivision = subdivision,
+        clickSound = clickSound,
+        accentVolume = accentVolume,
+        regularVolume = regularVolume,
+        hapticOnAccent = hapticOnAccent,
+    )
+
     class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MetronomeViewModel(PresetStore(app)) as T
+            return MetronomeViewModel(
+                presetStore = PresetStore(app),
+                settingsStore = app.settingsStore,
+                engine = MetronomeEngine(app),
+            ) as T
         }
     }
 
     private companion object {
         const val TAP_TIMEOUT_MS = 2000L
+        const val PERSIST_DEBOUNCE_MS = 250L
     }
 }
