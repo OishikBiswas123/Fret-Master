@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.AudioRecorder
 import com.fretmaster.audio.PitchDetector
+import com.fretmaster.audio.PitchResult
 import com.fretmaster.audio.TunerReading
 import com.fretmaster.audio.TunerStatus
 import com.fretmaster.audio.computeTunerReading
@@ -23,6 +24,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
 
 enum class TunerMode { AUTO, MANUAL }
 
@@ -53,6 +57,11 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
     private val _state = MutableStateFlow(TunerUiState(a4 = settingsStore.settings.value.a4))
     val state: StateFlow<TunerUiState> = _state.asStateFlow()
 
+    /** Live microphone envelope used for the faint waveform in the readout. */
+    private val _waveform = MutableStateFlow(FloatArray(0))
+    val waveform: StateFlow<FloatArray> = _waveform.asStateFlow()
+    private var lastEnvelope = FloatArray(0)
+
     private val detector = PitchDetector()
     private val recorder = AudioRecorder(frameSize = TUNER_WINDOW)
     private var audioJob: Job? = null
@@ -77,6 +86,8 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
         centsBuffer.clear()
         silentFrames = 0
         lastTargetLabel = null
+        lastEnvelope = FloatArray(0)
+        _waveform.value = FloatArray(0)
 
         audioJob = viewModelScope.launch {
             try {
@@ -84,10 +95,27 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
                     .map { buffer ->
                         val instrument = _state.value.instrument
                         val minFrequency = if (instrument == TunerInstrument.BASS) BASS_MIN_FREQUENCY else GUITAR_MIN_FREQUENCY
-                        detector.detect(buffer, minFrequency = minFrequency, maxWindow = TUNER_WINDOW)
+                        AudioFrame(
+                            pitch = detector.detect(buffer, minFrequency = minFrequency, maxWindow = TUNER_WINDOW),
+                            envelope = envelopeOf(buffer),
+                        )
                     }
-                    .map { result ->
-                        if (result == null) return@map null
+                    .flowOn(Dispatchers.Default)
+                    .collect { frame ->
+                        _waveform.value = smoothEnvelope(frame.envelope)
+
+                        val result = frame.pitch
+                        if (result == null) {
+                            // Drop a stale note after roughly a second of silence so the
+                            // display does not freeze on the last pluck.
+                            silentFrames++
+                            if (silentFrames == SILENT_FRAMES_BEFORE_CLEAR) {
+                                _state.update { it.copy(reading = null) }
+                            }
+                            return@collect
+                        }
+
+                        silentFrames = 0
                         val stateVal = _state.value
                         val a4 = stateVal.a4
                         val strings = stateVal.strings
@@ -105,34 +133,20 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
                         }
                         centsBuffer.addLast(rawCents)
                         if (centsBuffer.size > MEDIAN_WINDOW) centsBuffer.removeFirst()
-                        val smoothed = median(centsBuffer)
-                        computeTunerReading(
+                        val reading = computeTunerReading(
                             frequency = result.frequency,
                             targetString = targetString,
-                            centsOverride = smoothed,
+                            centsOverride = median(centsBuffer),
                             a4 = a4,
                             strings = strings,
                         )
-                    }
-                    .flowOn(Dispatchers.Default)
-                    .collect { reading ->
-                        if (reading != null) {
-                            silentFrames = 0
-                            _state.update { current ->
-                                val tuned = if (reading.status == TunerStatus.IN_TUNE && reading.targetString != null) {
-                                    current.tunedStrings + reading.targetString.label
-                                } else {
-                                    current.tunedStrings
-                                }
-                                current.copy(reading = reading, tunedStrings = tuned)
+                        _state.update { current ->
+                            val tuned = if (reading.status == TunerStatus.IN_TUNE && reading.targetString != null) {
+                                current.tunedStrings + reading.targetString.label
+                            } else {
+                                current.tunedStrings
                             }
-                        } else {
-                            // Drop a stale note after roughly a second of silence so the
-                            // display does not freeze on the last pluck.
-                            silentFrames++
-                            if (silentFrames == SILENT_FRAMES_BEFORE_CLEAR) {
-                                _state.update { it.copy(reading = null) }
-                            }
+                            current.copy(reading = reading, tunedStrings = tuned)
                         }
                     }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -148,6 +162,8 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
     fun stopTuner() {
         audioJob?.cancel()
         audioJob = null
+        lastEnvelope = FloatArray(0)
+        _waveform.value = FloatArray(0)
         _state.update { it.copy(isListening = false, reading = null) }
     }
 
@@ -187,6 +203,42 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
         _state.update { it.copy(tunedStrings = emptySet()) }
     }
 
+    /**
+     * Peak-per-slice envelope of the raw microphone buffer, scaled and
+     * square-rooted so a quiet pluck still shows a visible waveform.
+     */
+    private fun envelopeOf(buffer: ShortArray): FloatArray {
+        val bars = FloatArray(WAVEFORM_BARS)
+        if (buffer.isEmpty()) return bars
+        val slice = buffer.size.toFloat() / WAVEFORM_BARS
+        for (index in 0 until WAVEFORM_BARS) {
+            val start = (index * slice).toInt().coerceIn(0, buffer.size)
+            val end = ((index + 1) * slice).toInt().coerceIn(start, buffer.size)
+            var peak = 0
+            for (sample in start until end) {
+                val value = abs(buffer[sample].toInt())
+                if (value > peak) peak = value
+            }
+            bars[index] = if (peak < WAVEFORM_NOISE_FLOOR) {
+                0f
+            } else {
+                sqrt((peak / 32768f * WAVEFORM_GAIN).coerceIn(0f, 1f))
+            }
+        }
+        return bars
+    }
+
+    /** Fast attack, soft decay, so the waveform follows the pluck smoothly. */
+    private fun smoothEnvelope(raw: FloatArray): FloatArray {
+        val previous = lastEnvelope
+        val smoothed = FloatArray(raw.size) { index ->
+            val decayed = if (index < previous.size) previous[index] * WAVEFORM_DECAY else 0f
+            max(raw[index], decayed)
+        }
+        lastEnvelope = smoothed
+        return smoothed
+    }
+
     private fun median(values: ArrayDeque<Float>): Float {
         val sorted = values.sorted()
         return if (sorted.size % 2 == 0) {
@@ -201,6 +253,8 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
         audioJob?.cancel()
     }
 
+    private class AudioFrame(val pitch: PitchResult?, val envelope: FloatArray)
+
     class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -214,5 +268,10 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
         const val BASS_MIN_FREQUENCY = 35f
         const val GUITAR_MIN_FREQUENCY = 60f
         const val SILENT_FRAMES_BEFORE_CLEAR = 10
+
+        const val WAVEFORM_BARS = 48
+        const val WAVEFORM_GAIN = 4f
+        const val WAVEFORM_NOISE_FLOOR = 180
+        const val WAVEFORM_DECAY = 0.82f
     }
 }

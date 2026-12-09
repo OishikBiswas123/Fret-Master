@@ -33,18 +33,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -105,16 +106,39 @@ fun TunerScreen(
     ),
 ) {
     val state by viewModel.state.collectAsState()
+    val waveform by viewModel.waveform.collectAsState()
     val micPermission = rememberMicPermission()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var askedForPermission by remember { mutableStateOf(false) }
 
-    // Never keep the microphone open while the app is in the background.
+    // Hands-free: start as soon as permission is available.
+    LaunchedEffect(micPermission.isGranted) {
+        if (micPermission.isGranted) viewModel.startTuner()
+    }
+
+    // Ask once when the tuner is opened; the rationale dialog handles denial.
+    LaunchedEffect(Unit) {
+        if (!micPermission.isGranted && !askedForPermission) {
+            askedForPermission = true
+            micPermission.requestPermission()
+        }
+    }
+
+    // Release the microphone when the app is backgrounded or the tuner is left.
+    val micGranted by rememberUpdatedState(micPermission.isGranted)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) viewModel.stopTuner()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> if (micGranted) viewModel.startTuner()
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> viewModel.stopTuner()
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopTuner()
+        }
     }
 
     if (micPermission.showRationale) {
@@ -201,7 +225,16 @@ fun TunerScreen(
                     )
                 }
 
-                TunerReadout(state = state, accent = accent)
+                TunerReadout(
+                    state = state,
+                    accent = accent,
+                    waveform = waveform,
+                    permissionGranted = micPermission.isGranted,
+                    onEnableMic = {
+                        if (micPermission.isPermanentlyDenied) micPermission.openSettings()
+                        else micPermission.requestPermission()
+                    },
+                )
 
                 TunerStage(
                     state = state,
@@ -211,12 +244,6 @@ fun TunerScreen(
                         viewModel.selectString(label)
                     },
                     onResetProgress = viewModel::resetTunedStrings,
-                )
-
-                PitchRail(
-                    cents = state.reading?.cents ?: 0f,
-                    accent = accent,
-                    active = state.reading != null,
                 )
 
                 if (state.error.isNotBlank()) {
@@ -229,49 +256,6 @@ fun TunerScreen(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-            }
-
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        if (state.isListening) viewModel.stopTuner()
-                        else if (micPermission.isGranted) viewModel.startTuner()
-                        else micPermission.requestPermission()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = StudioSmallShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.isListening) MaterialTheme.colorScheme.error else FretGreen,
-                    ),
-                ) {
-                    Icon(if (state.isListening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (state.isListening) "Stop Tuner" else "Start Tuner",
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Text(
-                    text = if (state.isListening) {
-                        "Pluck one string and let it ring."
-                    } else {
-                        "Tap a peg for a specific string, or use Auto."
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextDimGray),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 8.dp),
-                )
             }
         }
     }
@@ -338,85 +322,120 @@ private fun BodyTabs(
 }
 
 @Composable
-private fun TunerReadout(state: TunerUiState, accent: Color) {
+private fun TunerReadout(
+    state: TunerUiState,
+    accent: Color,
+    waveform: FloatArray,
+    permissionGranted: Boolean,
+    onEnableMic: () -> Unit,
+) {
     val reading = state.reading
+    val active = reading != null
     val inTune = reading?.status == TunerStatus.IN_TUNE
-    val note = state.activeString?.label ?: reading?.noteName ?: "—"
+    val allTuned = state.allTuned
+    val note = state.activeString?.label ?: reading?.noteName ?: "–"
+    val stringNumber = state.strings.indexOfFirst { it.label == state.activeString?.label } + 1
+    val cents = reading?.cents
+
     val statusText = when {
-        state.allTuned -> "All tuned"
-        reading == null -> if (state.isListening) "Listening" else "Ready"
+        !permissionGranted -> "Microphone off"
+        allTuned -> "All tuned"
+        reading == null -> ""
         reading.status == TunerStatus.IN_TUNE -> "In tune"
         reading.status == TunerStatus.LOW -> "Tune up"
         else -> "Tune down"
     }
     val statusColor = when {
-        state.allTuned || inTune -> FretGreen
-        reading == null -> TextGray
+        !permissionGranted -> TextDimGray
+        allTuned || inTune -> FretGreen
+        reading == null -> TextDimGray
         else -> BrassGold
+    }
+    val centsColor = when {
+        !active -> TextDimGray
+        inTune -> FretGreen
+        kotlin.math.abs(cents ?: 0f) <= 10f -> BrassGold
+        else -> accent
     }
 
     StudioPanel(accent = accent) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = note,
-                style = MaterialTheme.typography.displaySmall.copy(
-                    color = if (inTune || state.allTuned) FretGreen else TextWhite,
-                    fontWeight = FontWeight.ExtraBold,
-                ),
-                modifier = Modifier.width(84.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = statusColor,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Text(
-                    text = if (reading != null) {
-                        val sign = if (reading.cents >= 0) "+" else ""
-                        "%.1f Hz  ·  %s%.0f cents".format(reading.frequency, sign, reading.cents)
-                    } else if (state.isListening) {
-                        "Waiting for a note…"
-                    } else {
-                        "Tap Start"
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
-                )
+        Column {
+            Row(
+                modifier = Modifier.height(64.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.width(92.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            color = when {
+                                inTune || allTuned -> FretGreen
+                                !active -> TextDimGray
+                                else -> TextWhite
+                            },
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        maxLines = 1,
+                    )
+                    if (stringNumber > 0) {
+                        Text(
+                            text = "String $stringNumber",
+                            style = MaterialTheme.typography.labelSmall.copy(color = TextDimGray),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    if (statusText.isNotEmpty()) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                color = statusColor,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (active) "%.1f Hz".format(reading.frequency) else "-- Hz",
+                            style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (active && cents != null) {
+                                val sign = if (cents >= 0) "+" else "−"
+                                "%s%.0f cents".format(sign, kotlin.math.abs(cents))
+                            } else {
+                                "-- cents"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = centsColor,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                    }
+                }
+                if (!permissionGranted) {
+                    StudioChip(
+                        selected = false,
+                        onClick = onEnableMic,
+                        label = "Enable mic",
+                        accent = accent,
+                    )
+                }
             }
-            TunedChip(
-                tuned = state.tunedStrings.size,
-                total = state.strings.size,
-                allTuned = state.allTuned,
+
+            Spacer(Modifier.height(10.dp))
+
+            TuneNeedle(
+                cents = cents ?: 0f,
                 accent = accent,
+                active = active,
+                waveform = waveform,
             )
         }
-    }
-}
-
-@Composable
-private fun TunedChip(
-    tuned: Int,
-    total: Int,
-    allTuned: Boolean,
-    accent: Color,
-) {
-    // The chip is a passive progress indicator; resetting lives on the stage header
-    // so a tuning session is not wiped by an accidental tap.
-    Surface(
-        shape = CircleShape,
-        color = if (allTuned) FretGreen.copy(alpha = 0.16f) else accent.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, if (allTuned) FretGreen.copy(alpha = 0.7f) else accent.copy(alpha = 0.35f)),
-    ) {
-        Text(
-            text = if (allTuned) "$total/$total ✓" else "$tuned/$total",
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = if (allTuned) FretGreen else accent,
-                fontWeight = FontWeight.Bold,
-            ),
-        )
     }
 }
 
@@ -798,13 +817,18 @@ private fun StageBackground(accent: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PitchRail(cents: Float, accent: Color, active: Boolean) {
+private fun TuneNeedle(
+    cents: Float,
+    accent: Color,
+    active: Boolean,
+    waveform: FloatArray,
+) {
     val normalized by animateFloatAsState(
         targetValue = (cents / 50f).coerceIn(-1f, 1f),
         animationSpec = tween(110),
         label = "pitchNeedle",
     )
-    val inTune = kotlin.math.abs(cents) <= 3f
+    val inTune = active && kotlin.math.abs(cents) <= 3f
     val needleColor = when {
         !active -> TextDimGray
         inTune -> FretGreen
@@ -816,9 +840,9 @@ private fun PitchRail(cents: Float, accent: Color, active: Boolean) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("FLAT", style = MaterialTheme.typography.labelSmall.copy(color = TextDimGray, fontWeight = FontWeight.Bold))
             Text(
-                text = if (inTune && active) "IN TUNE" else "CENTS",
+                text = if (inTune) "IN TUNE" else "CENTS",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = if (inTune && active) FretGreen else TextDimGray,
+                    color = if (inTune) FretGreen else TextDimGray,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
                 ),
@@ -829,7 +853,7 @@ private fun PitchRail(cents: Float, accent: Color, active: Boolean) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp),
+                .height(60.dp),
         ) {
             val left = 8.dp.toPx()
             val right = size.width - 8.dp.toPx()
@@ -837,6 +861,32 @@ private fun PitchRail(cents: Float, accent: Color, active: Boolean) {
             val trackWidth = right - left
             val centerX = left + trackWidth / 2f
             val trackHeight = 10.dp.toPx()
+
+            // Faint live waveform behind the rail.
+            if (waveform.size >= 2) {
+                val step = trackWidth / (waveform.size - 1)
+                val barWidth = (step * 0.42f).coerceAtLeast(1.5f)
+                waveform.forEachIndexed { index, raw ->
+                    val amplitude = raw.coerceIn(0f, 1f)
+                    if (amplitude < 0.02f) return@forEachIndexed
+                    val x = left + index * step
+                    val halfHeight = centerY * amplitude * 0.95f
+                    drawLine(
+                        color = accent.copy(alpha = 0.10f + 0.10f * amplitude),
+                        start = Offset(x, centerY - halfHeight),
+                        end = Offset(x, centerY + halfHeight),
+                        strokeWidth = barWidth * 2.4f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = accent.copy(alpha = 0.18f + 0.14f * amplitude),
+                        start = Offset(x, centerY - halfHeight * 0.55f),
+                        end = Offset(x, centerY + halfHeight * 0.55f),
+                        strokeWidth = barWidth,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
 
             // Base rail.
             drawRoundRect(
@@ -868,25 +918,32 @@ private fun PitchRail(cents: Float, accent: Color, active: Boolean) {
                 )
             }
 
-            // Needle.
+            // Needle with a soft glow so it reads like guitartuna's indicator.
             val nx = centerX + normalized * (trackWidth / 2f)
             drawLine(
-                color = needleColor.copy(alpha = 0.22f),
-                start = Offset(nx, centerY - 16.dp.toPx()),
-                end = Offset(nx, centerY + 16.dp.toPx()),
+                color = needleColor.copy(alpha = 0.20f),
+                start = Offset(nx, centerY - 20.dp.toPx()),
+                end = Offset(nx, centerY + 20.dp.toPx()),
                 strokeWidth = 14.dp.toPx(),
                 cap = StrokeCap.Round,
             )
-            drawCircle(color = needleColor.copy(alpha = 0.22f), radius = 14.dp.toPx(), center = Offset(nx, centerY))
-            drawCircle(color = needleColor, radius = 7.dp.toPx(), center = Offset(nx, centerY))
-            drawCircle(color = Color(0xFF0B0F14), radius = 2.5.dp.toPx(), center = Offset(nx, centerY))
+            drawCircle(color = needleColor.copy(alpha = 0.20f), radius = 15.dp.toPx(), center = Offset(nx, centerY))
+            drawLine(
+                color = needleColor,
+                start = Offset(nx, centerY - 18.dp.toPx()),
+                end = Offset(nx, centerY + 18.dp.toPx()),
+                strokeWidth = 3.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawCircle(color = needleColor, radius = 8.dp.toPx(), center = Offset(nx, centerY))
+            drawCircle(color = Color(0xFF0B0F14), radius = 3.dp.toPx(), center = Offset(nx, centerY))
         }
     }
 }
 
 private fun imageFor(instrument: TunerInstrument, body: GuitarBody): Int = when (instrument) {
     TunerInstrument.GUITAR ->
-        if (body == GuitarBody.ELECTRIC) R.drawable.electric_guitar_hero else R.drawable.guitar_hero
+        if (body == GuitarBody.ELECTRIC) R.drawable.electric_guitar_hero else R.drawable.acoustic_guitar_hero
     TunerInstrument.BASS -> R.drawable.bass_hero
     TunerInstrument.UKULELE -> R.drawable.ukulele_hero
 }
