@@ -8,8 +8,7 @@ class ChordLibraryTest {
     private val openStrings = listOf(40, 45, 50, 55, 59, 64) // E2 A2 D3 G3 B3 E4
 
     private fun expectedTones(name: String): Set<Int>? {
-        val base = name.substringBefore(" ").substringBefore("/")
-        val parsed = parseChord(base) ?: return null
+        val parsed = parseChord(name.substringBefore(" ")) ?: return null
         val root = noteToIndex(parsed.root)
         if (root < 0) return null
         val intervals = when (parsed.quality) {
@@ -24,12 +23,24 @@ class ChordLibraryTest {
             "sus2" -> listOf(0, 2, 7)
             "sus4" -> listOf(0, 5, 7)
             "add9" -> listOf(0, 2, 4, 7)
+            "madd9" -> listOf(0, 2, 3, 7)
             "6" -> listOf(0, 4, 7, 9)
             "m6" -> listOf(0, 3, 7, 9)
             "9" -> listOf(0, 2, 4, 7, 10)
+            "maj9" -> listOf(0, 2, 4, 7, 11)
+            "m9" -> listOf(0, 2, 3, 7, 10)
+            "7sus4" -> listOf(0, 5, 7, 10)
+            "m7b5" -> listOf(0, 3, 6, 10)
+            "5" -> listOf(0, 7)
+            "7#9" -> listOf(0, 3, 4, 7, 10)
             else -> return null
         }
-        return intervals.map { (root + it) % 12 }.toSet()
+        val tones = intervals.mapTo(mutableSetOf()) { (root + it) % 12 }
+        parsed.bassNote?.let { bass ->
+            val bassIndex = noteToIndex(bass)
+            if (bassIndex >= 0) tones += bassIndex
+        }
+        return tones
     }
 
     @Test
@@ -37,7 +48,7 @@ class ChordLibraryTest {
         val problems = mutableListOf<String>()
         getAllChords().forEach { chord ->
             val expected = expectedTones(chord.name) ?: return@forEach
-            val root = noteToIndex(parseChord(chord.name.substringBefore(" ").substringBefore("/"))?.root ?: "")
+            val root = noteToIndex(parseChord(chord.name.substringBefore(" "))?.root ?: "")
             val sounding = chord.frets.mapIndexedNotNull { index, fret ->
                 if (fret >= 0) (openStrings[index] + fret) % 12 else null
             }.toSet()
@@ -51,5 +62,13 @@ class ChordLibraryTest {
             }
         }
         assertTrue("Chord library data problems:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun `library keeps a broad set of chord families`() {
+        assertTrue("Chord library unexpectedly small", getAllChords().size >= 120)
+        val names = getAllChords().map { it.name }.toSet()
+        listOf("Cadd9", "C6", "Cmaj9", "C9", "Am9", "A7sus4", "Bm7b5", "E5", "C/E", "E7#9")
+            .forEach { assertTrue("Missing $it", it in names) }
     }
 }

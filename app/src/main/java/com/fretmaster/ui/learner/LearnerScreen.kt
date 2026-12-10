@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,11 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
@@ -29,14 +29,19 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -110,6 +115,7 @@ fun LearnerScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun BrowseContent(
     state: LearnerState,
@@ -121,6 +127,12 @@ private fun BrowseContent(
     onToggleFavourite: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showCategories by remember { mutableStateOf(false) }
+    val countLabel = if (state.favouritesOnly) {
+        "${filteredChords.size} favourite${if (filteredChords.size == 1) "" else "s"}"
+    } else {
+        "${filteredChords.size} chord${if (filteredChords.size == 1) "" else "s"}"
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -135,27 +147,74 @@ private fun BrowseContent(
             value = state.query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = "Search chords, e.g. Bm7",
+            placeholder = "Search chords, e.g. Cadd9 or Am7",
             accent = BrassGold,
             singleLine = true,
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 10.dp)) {
-            item {
-                StudioChip(
-                    selected = state.favouritesOnly,
-                    onClick = onToggleFavouritesOnly,
-                    label = "★ Favourites (${state.favourites.size})",
-                    accent = NeonPink,
-                )
-            }
-            item { StudioChip(selected = state.selectedCategory == "All" && !state.favouritesOnly, onClick = { onSelectCategory("All") }, label = "All", accent = BrassGold) }
-            items(state.categories) { cat ->
-                StudioChip(
-                    selected = state.selectedCategory == cat.name && !state.favouritesOnly,
-                    onClick = { onSelectCategory(cat.name) },
-                    label = cat.name,
-                    accent = BrassGold,
-                )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StudioChip(
+                selected = state.favouritesOnly,
+                onClick = onToggleFavouritesOnly,
+                label = "★ Favourites (${state.favourites.size})",
+                accent = NeonPink,
+            )
+            StudioChip(
+                selected = state.selectedCategory == "All" && !state.favouritesOnly,
+                onClick = { onSelectCategory("All") },
+                label = "All",
+                accent = BrassGold,
+            )
+            StudioChip(
+                selected = state.selectedCategory != "All" && !state.favouritesOnly,
+                onClick = { showCategories = true },
+                label = if (state.selectedCategory == "All") "Category ▾" else "${state.selectedCategory} ▾",
+                accent = BrassGold,
+            )
+        }
+        Text(
+            countLabel,
+            style = MaterialTheme.typography.labelMedium.copy(color = TextGray),
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        if (showCategories) {
+            ModalBottomSheet(onDismissRequest = { showCategories = false }) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Chord category",
+                        style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StudioChip(
+                            selected = state.selectedCategory == "All",
+                            onClick = {
+                                onSelectCategory("All")
+                                showCategories = false
+                            },
+                            label = "All",
+                            accent = BrassGold,
+                        )
+                        state.categories.forEach { cat ->
+                            StudioChip(
+                                selected = state.selectedCategory == cat.name,
+                                onClick = {
+                                    onSelectCategory(cat.name)
+                                    showCategories = false
+                                },
+                                label = cat.name,
+                                accent = BrassGold,
+                            )
+                        }
+                    }
+                }
             }
         }
         if (filteredChords.isEmpty()) {

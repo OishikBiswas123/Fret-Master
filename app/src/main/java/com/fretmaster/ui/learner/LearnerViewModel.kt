@@ -44,14 +44,28 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
                 s.categories.find { it.name == s.selectedCategory }?.chords ?: emptyList()
             }
             val trimmed = s.query.trim()
+            val normalizedQuery = normalizeChordText(trimmed)
             return byCategory.filter { chord ->
-                val matchesQuery = trimmed.isEmpty() ||
-                        chord.name.contains(trimmed, ignoreCase = true) ||
-                        chord.description.contains(trimmed, ignoreCase = true)
+                val matchesQuery = normalizedQuery.isEmpty() ||
+                        normalizeChordText(chord.name).contains(normalizedQuery) ||
+                        normalizeChordText(chord.description).contains(normalizedQuery)
                 val matchesFavourite = !s.favouritesOnly || chord.name in s.favourites
                 matchesQuery && matchesFavourite
             }
         }
+
+    /**
+     * Makes search forgiving about spacing and long quality words, so "C add 9",
+     * "Cadd9" and "c major 9" all find the same shapes.
+     */
+    private fun normalizeChordText(text: String): String = text
+        .lowercase()
+        .replace("major", "maj")
+        .replace("minor", "m")
+        .replace("dominant", "")
+        .replace("sharp", "#")
+        .replace("flat", "b")
+        .replace(Regex("""[\s()]"""), "")
 
     val currentChord: ChordShape?
         get() = filteredChords.getOrNull(_state.value.currentChordIndex)
