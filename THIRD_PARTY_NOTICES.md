@@ -5,7 +5,9 @@
 The metronome click sounds in `app/src/main/res/raw/` are derived from the following
 recordings, all released under the **Creative Commons CC0 1.0 Universal** public-domain
 dedication. They were trimmed to a single hit, faded, filtered, and level-matched for use
-as metronome clicks. No attribution is required under CC0; this notice is provided for
+as metronome clicks. The accent variants are the same recordings pitched up about a
+semitone with a gentle high-shelf lift, so the downbeat sounds like a harder strike of
+the same instrument. No attribution is required under CC0; this notice is provided for
 provenance.
 
 | Sound | Original recording | Author / source |

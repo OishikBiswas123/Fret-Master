@@ -43,8 +43,16 @@ class MetronomeEngine(context: Context) {
 
     /** PCM decoded once from res/raw, so playback never touches the filesystem. */
     private val samples: Map<ClickSound, ShortArray> = ClickSound.entries.associateWith { sound ->
-        runCatching { loadSample(sound) }.getOrElse { fallbackClick() }
+        runCatching { loadSample(sound, accent = false) }.getOrElse { fallbackClick() }
     }
+
+    /** Accent clicks are a slightly higher, brighter strike of the same instrument. */
+    private val accentSamples: Map<ClickSound, ShortArray> = ClickSound.entries.associateWith { sound ->
+        runCatching { loadSample(sound, accent = true) }.getOrElse { samples[sound] ?: fallbackClick() }
+    }
+
+    /** Set once the view model is gone, so a late timing tick cannot revive audio. */
+    @Volatile private var released = false
 
     /** One cached AudioTrack per click variant, so clicks never allocate during playback. */
     private val tracks = mutableMapOf<TrackKey, AudioTrack>()
@@ -59,6 +67,7 @@ class MetronomeEngine(context: Context) {
         accentVolume: Float,
         regularVolume: Float,
     ) {
+        if (released) return
         update(bpm, timeSignature, subdivision, clickSound, accentVolume, regularVolume)
         if (running) return
 
@@ -93,6 +102,7 @@ class MetronomeEngine(context: Context) {
 
     /** Plays one click immediately, without starting the metronome. */
     fun preview(sound: ClickSound, volume: Float) {
+        if (released) return
         playClick(
             sound = sound,
             accent = false,
@@ -110,15 +120,29 @@ class MetronomeEngine(context: Context) {
     }
 
     fun release() {
+        released = true
+        // Capture the thread before stop() clears it, then let it finish before the
+        // map is touched. Without this, a tick firing during Back could mutate
+        // `tracks` while it is being iterated and crash the process.
+        val thread = timingThread
         stop()
-        tracks.values.forEach { track ->
+        if (thread != null && thread !== Thread.currentThread()) {
             try {
-                track.stop()
-                track.release()
-            } catch (_: Exception) {
+                thread.join(RELEASE_JOIN_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
             }
         }
-        tracks.clear()
+        synchronized(this) {
+            tracks.values.forEach { track ->
+                try {
+                    track.stop()
+                    track.release()
+                } catch (_: Exception) {
+                }
+            }
+            tracks.clear()
+        }
     }
 
     private fun runLoop() {
@@ -185,7 +209,7 @@ class MetronomeEngine(context: Context) {
         volume: Float,
         preview: Boolean = false,
     ) {
-        if (volume <= 0.001f) return
+        if (released || volume <= 0.001f) return
         val track = trackFor(sound, accent, preview) ?: return
         try {
             track.setVolume(volume)
@@ -198,10 +222,11 @@ class MetronomeEngine(context: Context) {
 
     @Synchronized
     private fun trackFor(sound: ClickSound, accent: Boolean, preview: Boolean): AudioTrack? {
+        if (released) return null
         val key = TrackKey(sound, accent, preview)
         tracks[key]?.let { return it }
         return try {
-            val buffer = samples[sound] ?: return null
+            val buffer = (if (accent) accentSamples[sound] else samples[sound]) ?: return null
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -227,14 +252,14 @@ class MetronomeEngine(context: Context) {
         }
     }
 
-    private fun loadSample(sound: ClickSound): ShortArray {
+    private fun loadSample(sound: ClickSound, accent: Boolean): ShortArray {
         val resId = when (sound) {
-            ClickSound.WOOD_BLOCK -> R.raw.click_woodblock
-            ClickSound.COWBELL -> R.raw.click_cowbell
-            ClickSound.STICK_CLICK -> R.raw.click_stick
-            ClickSound.ELECTRONIC -> R.raw.click_electronic
-            ClickSound.HI_HAT -> R.raw.click_hihat
-            ClickSound.SNARE -> R.raw.click_snare
+            ClickSound.WOOD_BLOCK -> if (accent) R.raw.click_woodblock_accent else R.raw.click_woodblock
+            ClickSound.COWBELL -> if (accent) R.raw.click_cowbell_accent else R.raw.click_cowbell
+            ClickSound.STICK_CLICK -> if (accent) R.raw.click_stick_accent else R.raw.click_stick
+            ClickSound.ELECTRONIC -> if (accent) R.raw.click_electronic_accent else R.raw.click_electronic
+            ClickSound.HI_HAT -> if (accent) R.raw.click_hihat_accent else R.raw.click_hihat
+            ClickSound.SNARE -> if (accent) R.raw.click_snare_accent else R.raw.click_snare
         }
         return appContext.resources.openRawResource(resId).use(::decodeWav)
     }
@@ -291,5 +316,6 @@ class MetronomeEngine(context: Context) {
     private companion object {
         const val SUBDIVISION_VOLUME = 0.55f
         const val PREVIEW_MIN_VOLUME = 0.35f
+        const val RELEASE_JOIN_MS = 300L
     }
 }

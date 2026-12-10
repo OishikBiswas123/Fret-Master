@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,9 +59,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,9 +145,19 @@ fun MetronomeScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    BeatIndicator(displayBeat, displayTotalBeats, state.isAccent, Modifier.size(150.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        BeatIndicator(
+                            displayBeat,
+                            displayTotalBeats,
+                            state.isAccent,
+                            Modifier
+                                .sizeIn(maxWidth = 150.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(1f),
+                        )
+                    }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         BpmDisplay(state.bpm, viewModel::incrementBpm, viewModel::decrementBpm)
                         Text("Measure $displayMeasure", style = MaterialTheme.typography.bodyMedium.copy(color = TextGray))
@@ -239,7 +253,7 @@ private fun ControlButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
 private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, modifier: Modifier = Modifier) {
     Surface(shape = StudioShape, color = CardSurface.copy(alpha = 0.58f), border = BorderStroke(1.dp, StrokeSubtle), modifier = modifier) {
         Box(contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(130.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
                 val angleStep = 360f / totalBeats
                 val radius = size.width / 2 - 12.dp.toPx()
                 val cx = size.width / 2
@@ -277,12 +291,32 @@ private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, 
 
 @Composable
 private fun BpmDisplay(bpm: Int, onIncrement: () -> Unit, onDecrement: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        IconButton(onClick = onDecrement) { Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = TextGray) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(136.dp)) {
+    val measurer = rememberTextMeasurer()
+    val maxWidthPx = with(LocalDensity.current) { BPM_NUMBER_WIDTH.toPx() }
+    val baseStyle = MaterialTheme.typography.displayLarge.copy(
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 44.sp,
+        color = TextWhite,
+    )
+    val text = "$bpm"
+    val measuredWidth = measurer.measure(
+        text = text,
+        style = baseStyle,
+        maxLines = 1,
+        softWrap = false,
+    ).size.width
+    // Shrink just enough to fit, so 90 and 300 never clip or wrap even at a
+    // larger system font size.
+    val scale = if (measuredWidth > maxWidthPx) maxWidthPx / measuredWidth else 1f
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onDecrement, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Default.Remove, contentDescription = "Decrease", tint = TextGray, modifier = Modifier.size(22.dp))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(BPM_NUMBER_WIDTH)) {
             Text(
-                "$bpm",
-                style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 54.sp, color = TextWhite),
+                text,
+                style = baseStyle.copy(fontSize = 44.sp * scale),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,
@@ -290,9 +324,13 @@ private fun BpmDisplay(bpm: Int, onIncrement: () -> Unit, onDecrement: () -> Uni
             )
             Text("BPM", style = MaterialTheme.typography.labelLarge.copy(color = BrassGold))
         }
-        IconButton(onClick = onIncrement) { Icon(Icons.Default.Add, contentDescription = "Increase", tint = TextGray) }
+        IconButton(onClick = onIncrement, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Default.Add, contentDescription = "Increase", tint = TextGray, modifier = Modifier.size(22.dp))
+        }
     }
 }
+
+private val BPM_NUMBER_WIDTH = 104.dp
 
 @Composable
 private fun SettingsCards(
