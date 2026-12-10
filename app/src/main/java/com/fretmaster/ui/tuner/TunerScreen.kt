@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -58,7 +57,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,11 +68,11 @@ import com.fretmaster.FretMasterApp
 import com.fretmaster.R
 import com.fretmaster.audio.TunerStatus
 import com.fretmaster.components.PermissionRationaleDialog
+import com.fretmaster.components.SegmentedTabs
 import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioPanel
 import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioShape
-import com.fretmaster.components.StudioSmallShape
 import com.fretmaster.components.rememberMicPermission
 import com.fretmaster.data.model.GuitarStringDef
 import com.fretmaster.data.model.TunerInstrument
@@ -256,50 +254,6 @@ fun TunerScreen(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SegmentedTabs(
-    items: List<String>,
-    selectedIndex: Int,
-    accent: Color,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = StudioSmallShape,
-        color = RaisedSurface.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, StrokeSubtle.copy(alpha = 0.85f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                Surface(
-                    onClick = { onSelect(index) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) accent.copy(alpha = 0.20f) else Color.Transparent,
-                    border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.65f)) else null,
-                ) {
-                    Text(
-                        text = label,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = if (selected) accent else TextGray,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                    )
-                }
             }
         }
     }

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.FretMasterApp
 import com.fretmaster.components.ChordDiagram
+import com.fretmaster.components.SegmentedTabs
 import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioHeroPanel
 import com.fretmaster.components.StudioPanel
@@ -60,6 +61,7 @@ import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioShape
 import com.fretmaster.components.StudioSmallShape
 import com.fretmaster.components.StudioTextField
+import com.fretmaster.data.model.ChordInstrument
 import com.fretmaster.data.model.ChordShape
 import com.fretmaster.ui.theme.BrassGold
 import com.fretmaster.ui.theme.CardSurface
@@ -92,6 +94,7 @@ fun LearnerScreen(
             LearnerViewMode.BROWSE -> BrowseContent(
                 state = state,
                 filteredChords = viewModel.filteredChords,
+                onSelectInstrument = viewModel::setInstrument,
                 onQueryChange = viewModel::setQuery,
                 onToggleFavouritesOnly = viewModel::toggleFavouritesOnly,
                 onSelectCategory = viewModel::selectCategory,
@@ -101,7 +104,7 @@ fun LearnerScreen(
             )
             LearnerViewMode.PRACTICE -> PracticeContent(
                 chord = viewModel.currentChord,
-                isFavourite = viewModel.currentChord?.name?.let { it in state.favourites } == true,
+                isFavourite = viewModel.currentChord?.let { state.isFavourite(it.name) } == true,
                 currentIndex = state.currentChordIndex,
                 totalChords = viewModel.filteredChords.size,
                 isPlaying = state.isPlaying,
@@ -120,6 +123,7 @@ fun LearnerScreen(
 private fun BrowseContent(
     state: LearnerState,
     filteredChords: List<ChordShape>,
+    onSelectInstrument: (ChordInstrument) -> Unit,
     onQueryChange: (String) -> Unit,
     onToggleFavouritesOnly: () -> Unit,
     onSelectCategory: (String) -> Unit,
@@ -139,9 +143,15 @@ private fun BrowseContent(
     ) {
         StudioHeroPanel(
             "Chord library",
-            "Browse familiar shapes, study fingerings, and hear each voicing.",
+            "Browse guitar and ukulele shapes, study fingerings, and hear each voicing.",
             Icons.Default.LibraryMusic,
             BrassGold,
+        )
+        SegmentedTabs(
+            items = ChordInstrument.entries.map { it.title },
+            selectedIndex = state.instrument.ordinal,
+            accent = BrassGold,
+            onSelect = { index -> onSelectInstrument(ChordInstrument.entries[index]) },
         )
         StudioTextField(
             value = state.query,
@@ -158,7 +168,7 @@ private fun BrowseContent(
             StudioChip(
                 selected = state.favouritesOnly,
                 onClick = onToggleFavouritesOnly,
-                label = "★ Favourites (${state.favourites.size})",
+                label = "★ Favourites (${state.favouriteCount})",
                 accent = NeonPink,
             )
             StudioChip(
@@ -227,12 +237,12 @@ private fun BrowseContent(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (state.favouritesOnly && state.favourites.isEmpty()) "No favourites yet" else "No chords match",
+                    if (state.favouritesOnly && state.favouriteCount == 0) "No favourites yet" else "No chords match",
                     style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 Text(
-                    if (state.favouritesOnly && state.favourites.isEmpty()) {
+                    if (state.favouritesOnly && state.favouriteCount == 0) {
                         "Tap the star on any chord to keep it close at hand."
                     } else {
                         "Try a different spelling, like \"F#m\" or \"Cmaj7\"."
@@ -253,7 +263,7 @@ private fun BrowseContent(
                 itemsIndexed(filteredChords) { index, chord ->
                     ChordCard(
                         chord = chord,
-                        isFavourite = chord.name in state.favourites,
+                        isFavourite = state.isFavourite(chord.name),
                         onClick = { onSelectChord(index) },
                         onToggleFavourite = { onToggleFavourite(chord.name) },
                     )

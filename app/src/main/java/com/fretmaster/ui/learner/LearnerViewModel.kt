@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.ChordPlayer
 import com.fretmaster.data.model.ChordCategory
+import com.fretmaster.data.model.ChordInstrument
 import com.fretmaster.data.model.ChordShape
 import com.fretmaster.data.repository.FavouriteStore
-import com.fretmaster.music.chordCategories
+import com.fretmaster.data.repository.SettingsStore
+import com.fretmaster.music.chordCategoriesFor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,18 +21,43 @@ enum class LearnerViewMode { BROWSE, PRACTICE }
 
 data class LearnerState(
     val viewMode: LearnerViewMode = LearnerViewMode.BROWSE,
-    val categories: List<ChordCategory> = chordCategories,
+    val instrument: ChordInstrument = ChordInstrument.GUITAR,
     val selectedCategory: String = "All",
     val query: String = "",
     val favouritesOnly: Boolean = false,
     val favourites: Set<String> = emptySet(),
     val currentChordIndex: Int = 0,
     val isPlaying: Boolean = false,
-)
+) {
+    val categories: List<ChordCategory> get() = chordCategoriesFor(instrument)
 
-class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel() {
+    /** Favourites are per instrument so a ukulele C never stars a guitar C. */
+    fun favouriteKey(name: String): String =
+        if (instrument == ChordInstrument.GUITAR) name else "${instrument.name.lowercase()}:$name"
 
-    private val _state = MutableStateFlow(LearnerState(favourites = favouriteStore.load()))
+    fun isFavourite(name: String): Boolean = favouriteKey(name) in favourites
+
+    /** Number of favourites belonging to the selected instrument. */
+    val favouriteCount: Int
+        get() {
+            val prefix = if (instrument == ChordInstrument.GUITAR) null else "${instrument.name.lowercase()}:"
+            return favourites.count {
+                if (prefix == null) !it.contains(':') else it.startsWith(prefix)
+            }
+        }
+}
+
+class LearnerViewModel(
+    private val favouriteStore: FavouriteStore,
+    private val settingsStore: SettingsStore,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(
+        LearnerState(
+            instrument = settingsStore.settings.value.chordInstrument,
+            favourites = favouriteStore.load(),
+        )
+    )
     val state: StateFlow<LearnerState> = _state.asStateFlow()
 
     private val player = ChordPlayer()
@@ -49,7 +76,8 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
                 val matchesQuery = normalizedQuery.isEmpty() ||
                         normalizeChordText(chord.name).contains(normalizedQuery) ||
                         normalizeChordText(chord.description).contains(normalizedQuery)
-                val matchesFavourite = !s.favouritesOnly || chord.name in s.favourites
+                val key = s.favouriteKey(chord.name)
+                val matchesFavourite = !s.favouritesOnly || key in s.favourites
                 matchesQuery && matchesFavourite
             }
         }
@@ -83,10 +111,12 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
     }
 
     fun toggleFavourite(name: String) {
-        val updated = if (name in _state.value.favourites) {
-            _state.value.favourites - name
+        val s = _state.value
+        val key = s.favouriteKey(name)
+        val updated = if (key in s.favourites) {
+            s.favourites - key
         } else {
-            _state.value.favourites + name
+            s.favourites + key
         }
         favouriteStore.save(updated)
         _state.update { it.copy(favourites = updated) }
@@ -95,6 +125,20 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
         val lastIndex = filteredChords.size - 1
         if (_state.value.currentChordIndex > lastIndex) {
             _state.update { it.copy(currentChordIndex = lastIndex.coerceAtLeast(0)) }
+        }
+    }
+
+    fun setInstrument(instrument: ChordInstrument) {
+        if (_state.value.instrument == instrument) return
+        settingsStore.setChordInstrument(instrument)
+        _state.update {
+            it.copy(
+                instrument = instrument,
+                selectedCategory = "All",
+                favouritesOnly = false,
+                currentChordIndex = 0,
+                isPlaying = false,
+            )
         }
     }
 
@@ -129,9 +173,10 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
             return
         }
         _state.update { it.copy(isPlaying = true) }
+        val strings = _state.value.instrument.strings
         viewModelScope.launch {
             try {
-                player.play(chord)
+                player.play(chord, strings)
             } catch (_: Exception) {
             } finally {
                 _state.update { it.copy(isPlaying = false) }
@@ -149,7 +194,7 @@ class LearnerViewModel(private val favouriteStore: FavouriteStore) : ViewModel()
     class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LearnerViewModel(FavouriteStore(app)) as T
+            return LearnerViewModel(FavouriteStore(app), app.settingsStore) as T
         }
     }
 }

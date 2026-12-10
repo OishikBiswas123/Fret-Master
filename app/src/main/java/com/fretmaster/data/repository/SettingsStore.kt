@@ -1,6 +1,7 @@
 package com.fretmaster.data.repository
 
 import android.content.Context
+import com.fretmaster.data.model.ChordInstrument
 import com.fretmaster.data.model.ClickSound
 import com.fretmaster.data.model.Subdivision
 import com.fretmaster.data.model.TimeSignature
@@ -33,6 +34,8 @@ data class MetronomeSettings(
 data class AppSettings(
     /** Reference pitch for A4 in Hz. Orchestras and baroque tunings vary from 415 to 444. */
     val a4: Float = 440f,
+    /** Instrument whose chord library was last open in Chord Lessons. */
+    val chordInstrument: ChordInstrument = ChordInstrument.GUITAR,
     val metronome: MetronomeSettings = MetronomeSettings(),
 )
 
@@ -44,6 +47,7 @@ class SettingsStore(context: Context) {
     private val _settings = MutableStateFlow(
         AppSettings(
             a4 = prefs.getFloat(KEY_A4, 440f).coerceIn(MIN_A4, MAX_A4),
+            chordInstrument = readEnum(KEY_CHORD_INSTRUMENT, ChordInstrument.GUITAR),
             metronome = readMetronome(),
         )
     )
@@ -53,6 +57,11 @@ class SettingsStore(context: Context) {
         val clamped = value.coerceIn(MIN_A4, MAX_A4)
         prefs.edit().putFloat(KEY_A4, clamped).apply()
         _settings.update { it.copy(a4 = clamped) }
+    }
+
+    fun setChordInstrument(instrument: ChordInstrument) {
+        prefs.edit().putString(KEY_CHORD_INSTRUMENT, instrument.name).apply()
+        _settings.update { it.copy(chordInstrument = instrument) }
     }
 
     fun setMetronome(value: MetronomeSettings) {
@@ -88,6 +97,7 @@ class SettingsStore(context: Context) {
         const val MIN_A4 = 430f
         const val MAX_A4 = 450f
         private const val KEY_A4 = "a4_hz"
+        private const val KEY_CHORD_INSTRUMENT = "chord_instrument"
         private const val KEY_METRONOME_BPM = "metronome_bpm"
         private const val KEY_METRONOME_TIME_SIGNATURE = "metronome_time_signature"
         private const val KEY_METRONOME_SUBDIVISION = "metronome_subdivision"

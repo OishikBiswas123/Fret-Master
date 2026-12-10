@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import com.fretmaster.data.model.ChordShape
 import com.fretmaster.data.model.GUITAR_STRINGS
+import com.fretmaster.data.model.GuitarStringDef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -23,18 +24,18 @@ class ChordPlayer {
     @Volatile
     private var activeTrack: AudioTrack? = null
 
-    suspend fun play(chord: ChordShape) = withContext(Dispatchers.IO) {
+    suspend fun play(chord: ChordShape, strings: List<GuitarStringDef> = GUITAR_STRINGS) = withContext(Dispatchers.IO) {
         stop()
         val sampleRate = 44100
         val durationSec = 1.6f
         val totalSamples = (sampleRate * durationSec).toInt()
         val buffer = ShortArray(totalSamples)
-        val stringMidis = GUITAR_STRINGS.map { it.midi }
 
-        for (s in 0 until 6) {
-            val fret = chord.frets.getOrElse(s) { -1 }
+        for (s in chord.frets.indices) {
+            val string = strings.getOrNull(s) ?: continue
+            val fret = chord.frets[s]
             if (fret < 0) continue
-            val midi = stringMidis[s] + fret
+            val midi = string.midi + fret
             val freq = 440.0 * Math.pow(2.0, (midi - 69) / 12.0)
             // Low strings ring slightly earlier, like a real downward strum.
             val startSample = (s * 0.045 * sampleRate).toInt()

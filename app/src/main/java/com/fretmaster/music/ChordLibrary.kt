@@ -1,12 +1,13 @@
 package com.fretmaster.music
 
 import com.fretmaster.data.model.ChordCategory
+import com.fretmaster.data.model.ChordInstrument
 import com.fretmaster.data.model.ChordShape
 
 private fun c(name: String, frets: List<Int>, fingers: List<Int> = emptyList(), desc: String = "") =
     ChordShape(name = name, frets = frets, fingers = fingers, description = desc)
 
-val chordCategories = listOf(
+val guitarChordCategories = listOf(
     ChordCategory("Basic", listOf(
         c("C", listOf(-1, 3, 2, 0, 1, 0), listOf(0, 3, 2, 0, 1, 0), "The essential open C chord"),
         c("G", listOf(3, 2, 0, 0, 0, 3), listOf(2, 1, 0, 0, 0, 3), "Full open G chord"),
@@ -178,6 +179,12 @@ val chordCategories = listOf(
     )),
 )
 
-fun getAllChords(): List<ChordShape> = chordCategories.flatMap { it.chords }
+fun chordCategoriesFor(instrument: ChordInstrument): List<ChordCategory> = when (instrument) {
+    ChordInstrument.GUITAR -> guitarChordCategories
+    ChordInstrument.UKULELE -> ukuleleChordCategories
+}
+
+fun getAllChords(categories: List<ChordCategory> = guitarChordCategories): List<ChordShape> =
+    categories.flatMap { it.chords }
 
 fun findChord(name: String): ChordShape? = getAllChords().find { it.name == name }

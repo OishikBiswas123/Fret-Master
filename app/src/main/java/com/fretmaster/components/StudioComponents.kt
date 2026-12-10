@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
@@ -292,4 +293,52 @@ fun StudioChip(
             selectedBorderColor = accent.copy(alpha = 0.55f),
         ),
     )
+}
+
+/**
+ * Compact segmented control: one equal-width surface per option.
+ * Used for instrument pickers (guitar/ukulele, acoustic/electric).
+ */
+@Composable
+fun SegmentedTabs(
+    items: List<String>,
+    selectedIndex: Int,
+    accent: Color,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = StudioSmallShape,
+        color = RaisedSurface.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, StrokeSubtle.copy(alpha = 0.85f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                Surface(
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) accent.copy(alpha = 0.20f) else Color.Transparent,
+                    border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.65f)) else null,
+                ) {
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = if (selected) accent else TextGray,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 }

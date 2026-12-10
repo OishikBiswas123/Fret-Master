@@ -32,7 +32,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
     Canvas(
         modifier = modifier.semantics { contentDescription = description },
     ) {
-        val stringCount = 6
+        val stringCount = chord.frets.size.coerceAtLeast(4)
         val fretCount = 5
         val stringSpacing = size.width / (stringCount + 1)
         val fretSpacing = size.height / (fretCount + 2)
@@ -75,8 +75,9 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
             drawFretLabel("${baseFret}fr", Offset(stringStartX - 6f, topMargin + fretSpacing * 0.5f), fretSpacing)
         }
 
-        // Barres: a true barre covers a contiguous span of at least four
-        // strings at the chord's lowest fretted fret (the index finger).
+        // Barres: a true barre covers the lowest fretted fret across a run of
+        // strings. Ukuleles only have four strings, so three is enough there.
+        val minimumBarreStrings = if (stringCount <= 4) 3 else 4
         val atLowestFret = chord.frets.mapIndexedNotNull { index, fret ->
             if (fret == minFret && fret > 0) index else null
         }
@@ -85,7 +86,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
             val first = atLowestFret.min()
             val last = atLowestFret.max()
             val spanComplete = (first..last).all { chord.frets.getOrElse(it) { -1 } >= minFret }
-            if (last - first + 1 >= 4 && spanComplete) barreRange = first..last
+            if (last - first + 1 >= minimumBarreStrings && spanComplete) barreRange = first..last
         }
 
         barreRange?.let { range ->

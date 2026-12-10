@@ -1,11 +1,16 @@
 package com.fretmaster.music
 
+import com.fretmaster.data.model.ChordCategory
+import com.fretmaster.data.model.ChordInstrument
+import com.fretmaster.data.model.UKULELE_STRINGS
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChordLibraryTest {
 
-    private val openStrings = listOf(40, 45, 50, 55, 59, 64) // E2 A2 D3 G3 B3 E4
+    private val guitarOpenStrings = listOf(40, 45, 50, 55, 59, 64) // E2 A2 D3 G3 B3 E4
+    private val ukuleleOpenStrings = UKULELE_STRINGS.map { it.midi } // G4 C4 E4 A4
 
     private fun expectedTones(name: String): Set<Int>? {
         val parsed = parseChord(name.substringBefore(" ")) ?: return null
@@ -43,14 +48,20 @@ class ChordLibraryTest {
         return tones
     }
 
-    @Test
-    fun `every chord sounds the notes its name promises`() {
+    private fun assertLibrarySoundsCorrect(
+        categories: List<ChordCategory>,
+        openStrings: List<Int>,
+    ) {
         val problems = mutableListOf<String>()
-        getAllChords().forEach { chord ->
+        getAllChords(categories).forEach { chord ->
             val expected = expectedTones(chord.name) ?: return@forEach
             val root = noteToIndex(parseChord(chord.name.substringBefore(" "))?.root ?: "")
             val sounding = chord.frets.mapIndexedNotNull { index, fret ->
-                if (fret >= 0) (openStrings[index] + fret) % 12 else null
+                if (fret >= 0 && index < openStrings.size) {
+                    (openStrings[index] + fret) % 12
+                } else {
+                    null
+                }
             }.toSet()
 
             val extra = sounding - expected
@@ -65,10 +76,38 @@ class ChordLibraryTest {
     }
 
     @Test
-    fun `library keeps a broad set of chord families`() {
-        assertTrue("Chord library unexpectedly small", getAllChords().size >= 120)
-        val names = getAllChords().map { it.name }.toSet()
+    fun `guitar chords sound the notes their names promise`() {
+        assertLibrarySoundsCorrect(guitarChordCategories, guitarOpenStrings)
+    }
+
+    @Test
+    fun `ukulele chords sound the notes their names promise`() {
+        assertLibrarySoundsCorrect(ukuleleChordCategories, ukuleleOpenStrings)
+    }
+
+    @Test
+    fun `library keeps a broad set of guitar chord families`() {
+        assertTrue("Guitar library unexpectedly small", getAllChords(guitarChordCategories).size >= 120)
+        val names = getAllChords(guitarChordCategories).map { it.name }.toSet()
         listOf("Cadd9", "C6", "Cmaj9", "C9", "Am9", "A7sus4", "Bm7b5", "E5", "C/E", "E7#9")
             .forEach { assertTrue("Missing $it", it in names) }
+    }
+
+    @Test
+    fun `ukulele library covers core chords and uses four strings`() {
+        val chords = getAllChords(ukuleleChordCategories)
+        assertTrue("Ukulele library unexpectedly small", chords.size >= 80)
+        chords.forEach { chord ->
+            assertEquals("${chord.name} should have 4 strings", 4, chord.frets.size)
+        }
+        val names = chords.map { it.name }.toSet()
+        listOf("C", "Am", "F", "G", "G7", "Dm", "E7", "Cmaj7", "Am7", "C6", "Csus4", "Cadd9")
+            .forEach { assertTrue("Missing $it", it in names) }
+    }
+
+    @Test
+    fun `instrument selection maps to the right library`() {
+        assertEquals(guitarChordCategories, chordCategoriesFor(ChordInstrument.GUITAR))
+        assertEquals(ukuleleChordCategories, chordCategoriesFor(ChordInstrument.UKULELE))
     }
 }
