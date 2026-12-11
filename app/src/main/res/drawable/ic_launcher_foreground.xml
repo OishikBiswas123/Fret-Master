@@ -1,22 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- The full-bleed ink plate lives in the foreground so launchers cannot
+         re-tint it; the background layer stays as a plain dark fallback. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,30 L54,78 M30,54 L78,54"
-        android:strokeWidth="4"
-        android:strokeColor="#FFFFFF" />
+        android:fillColor="#05060B"
+        android:pathData="M0,0h108v108H0z" />
+    <path android:pathData="M0,0h108v108H0z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="66"
+                android:gradientRadius="62">
+                <item android:offset="0" android:color="#553D7BFF" />
+                <item android:offset="0.5" android:color="#448A5CFF" />
+                <item android:offset="1" android:color="#0005060B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft halo so the pick glows on a dark launcher. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,36 Q54,24 72,36"
-        android:strokeWidth="3"
-        android:strokeColor="#FFFFFF" />
+        android:pathData="M54,26 C66.5,26 78,34.7 78,50.5 C78,65 67.5,75.8 57.7,83.6 C55.3,85.8 52.7,85.8 50.3,83.6 C40.5,75.8 30,65 30,50.5 C30,34.7 41.5,26 54,26 Z"
+        android:strokeWidth="7"
+        android:strokeColor="#338A5CFF"
+        android:strokeLineJoin="round" />
+    <!-- Neon plectrum: the fretboard pick that carries the whole palette. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,72 Q54,84 72,72"
-        android:strokeWidth="3"
-        android:strokeColor="#FFFFFF" />
+        android:pathData="M54,26 C66.5,26 78,34.7 78,50.5 C78,65 67.5,75.8 57.7,83.6 C55.3,85.8 52.7,85.8 50.3,83.6 C40.5,75.8 30,65 30,50.5 C30,34.7 41.5,26 54,26 Z"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="26"
+                android:endX="78"
+                android:endY="84">
+                <item android:offset="0" android:color="#6645E4FF" />
+                <item android:offset="0.5" android:color="#668A5CFF" />
+                <item android:offset="1" android:color="#66FF4FA3" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="26"
+                android:endX="78"
+                android:endY="84">
+                <item android:offset="0" android:color="#45E4FF" />
+                <item android:offset="0.5" android:color="#8A5CFF" />
+                <item android:offset="1" android:color="#FF4FA3" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Stylised F monogram. -->
+    <path
+        android:pathData="M45.5,37.5 L45.5,72.5 M45.5,38.5 L66,38.5 M45.5,55 L62,55"
+        android:strokeWidth="6"
+        android:strokeColor="#F4F6FF"
+        android:strokeLineCap="round" />
 </vector>

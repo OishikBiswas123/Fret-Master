@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.FretMasterApp
 import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioHeroPanel
+import com.fretmaster.components.StudioIconButton
 import com.fretmaster.components.StudioPanel
 import com.fretmaster.components.StudioPillButton
 import com.fretmaster.components.StudioScreen
@@ -118,12 +119,17 @@ fun TransposerScreen(
         onBack = onBack,
         snackbarHostState = snackbarHostState,
         actions = {
-            IconButton(onClick = { viewModel.showSaveDialog() }) {
-                Icon(Icons.Default.Save, contentDescription = "Save", tint = BrassGold)
-            }
-            IconButton(onClick = { viewModel.showLibrary() }) {
-                Icon(Icons.Default.BookmarkBorder, contentDescription = "Library", tint = TextWhite)
-            }
+            StudioIconButton(
+                icon = Icons.Default.Save,
+                contentDescription = "Save",
+                accent = BrassGold,
+                onClick = { viewModel.showSaveDialog() },
+            )
+            StudioIconButton(
+                icon = Icons.Default.BookmarkBorder,
+                contentDescription = "Library",
+                onClick = { viewModel.showLibrary() },
+            )
         },
     ) { padding ->
         Column(
@@ -204,6 +210,9 @@ fun TransposerScreen(
     state.pendingDelete?.let { song ->
         AlertDialog(
             onDismissRequest = viewModel::cancelDelete,
+            containerColor = CardSurface,
+            shape = StudioShape,
+            tonalElevation = 0.dp,
             title = { Text("Delete song?") },
             text = { Text("\"${song.title}\" will be permanently removed.") },
             confirmButton = {
@@ -427,6 +436,9 @@ private fun KeyPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        shape = StudioShape,
+        tonalElevation = 0.dp,
         title = { Text("Target key") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -556,6 +568,9 @@ private fun SaveSongDialog(
     var title by remember(initialTitle, isUpdate) { mutableStateOf(initialTitle) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        shape = StudioShape,
+        tonalElevation = 0.dp,
         title = { Text(if (isUpdate) "Update song" else "Save song") },
         text = {
             StudioTextField(
@@ -672,6 +687,9 @@ private fun LibrarySheet(
         var newTitle by remember(song.id) { mutableStateOf(song.title) }
         AlertDialog(
             onDismissRequest = { renamingSong = null },
+            containerColor = CardSurface,
+            shape = StudioShape,
+            tonalElevation = 0.dp,
             title = { Text("Rename song") },
             text = {
                 StudioTextField(

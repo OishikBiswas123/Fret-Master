@@ -2,6 +2,8 @@ package com.fretmaster.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,21 +36,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fretmaster.FretMasterApp
 import com.fretmaster.components.AnimatedBackground
 import com.fretmaster.components.FeatureCard
 import com.fretmaster.components.FeatureSectionHeader
+import com.fretmaster.components.NeonCard
 import com.fretmaster.components.NeonGuitarHero
+import com.fretmaster.components.NeonHairline
 import com.fretmaster.components.features
 import com.fretmaster.data.repository.DraftStore
 import com.fretmaster.data.repository.TransposerDraft
 import com.fretmaster.ui.settings.SettingsSheet
-import com.fretmaster.ui.theme.BrassGold
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
+import com.fretmaster.ui.theme.ElectricBlue
+import com.fretmaster.ui.theme.NeonCyan
+import com.fretmaster.ui.theme.NeonPink
+import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
 import com.fretmaster.ui.theme.TextGray
@@ -72,37 +83,43 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 16.dp),
         ) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(390.dp),
+                    .height(372.dp),
             ) {
                 NeonGuitarHero(modifier = Modifier.fillMaxSize())
-                Surface(
-                    onClick = { showSettings = true },
-                    shape = CircleShape,
-                    color = DeepBlack.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, StrokeSubtle),
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(12.dp),
+                        .padding(4.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(DeepBlack.copy(alpha = 0.55f))
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(NeonCyan.copy(alpha = 0.55f), NeonPink.copy(alpha = 0.45f)),
+                            ),
+                            CircleShape,
+                        )
+                        .clickable { showSettings = true },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Default.Settings,
                         contentDescription = "Settings",
                         tint = TextWhite,
-                        modifier = Modifier
-                            .padding(9.dp)
-                            .size(20.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
 
             val draft = remember { DraftStore(app).load() }
             if (draft != null) {
@@ -113,30 +130,43 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             FeatureSectionHeader()
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Everything you need for a focused guitar session.",
+                text = "Five stage-ready tools for a focused session.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
             )
 
             Spacer(Modifier.height(14.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                features.forEach { feature ->
+                features.forEachIndexed { index, feature ->
                     FeatureCard(
                         feature = feature,
                         onClick = { onNavigate(feature.route) },
+                        index = index,
                     )
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = "Built for fast practice: open a tool, make the change, keep playing.",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = TextWhite.copy(alpha = 0.62f),
-                    fontWeight = FontWeight.Medium,
-                ),
-                modifier = Modifier.padding(bottom = 28.dp),
-            )
+            Spacer(Modifier.height(22.dp))
+            NeonHairline()
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "FRETMASTER · NEON STUDIO",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = TextWhite.copy(alpha = 0.55f),
+                        letterSpacing = 1.2.sp,
+                    ),
+                )
+                Text(
+                    text = "V1.0",
+                    style = MaterialTheme.typography.labelSmall.copy(color = NeonCyan.copy(alpha = 0.7f)),
+                )
+            }
+            Spacer(Modifier.height(26.dp))
         }
     }
 
@@ -168,46 +198,59 @@ private fun ContinueCard(draft: TransposerDraft, onClick: () -> Unit) {
         "Continue editing · $shift"
     }
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.32f)),
-        modifier = Modifier.fillMaxWidth(),
+    NeonCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        borderColors = listOf(
+            NeonPink.copy(alpha = 0.60f),
+            NeonViolet.copy(alpha = 0.35f),
+            StrokeSubtle.copy(alpha = 0.55f),
+        ),
+        fill = Brush.horizontalGradient(
+            listOf(
+                NeonPink.copy(alpha = 0.16f),
+                RaisedSurface.copy(alpha = 0.88f),
+                CardSurface.copy(alpha = 0.95f),
+            ),
+        ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = RaisedSurface,
-                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.28f)),
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(NeonPink.copy(alpha = 0.16f))
+                    .border(1.dp, NeonPink.copy(alpha = 0.50f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = BrassGold,
-                    modifier = Modifier
-                        .padding(10.dp)
-                        .size(20.dp),
+                    tint = NeonPink,
+                    modifier = Modifier.size(21.dp),
                 )
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(13.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "PICK UP WHERE YOU LEFT OFF",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = BrassGold,
-                        fontWeight = FontWeight.SemiBold,
+                        color = NeonPink,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
                     ),
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = TextWhite,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
                 )
@@ -220,7 +263,7 @@ private fun ContinueCard(draft: TransposerDraft, onClick: () -> Unit) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = TextWhite.copy(alpha = 0.55f),
+                tint = NeonPink.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp),
             )
         }

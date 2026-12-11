@@ -1,7 +1,10 @@
 package com.fretmaster.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +31,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
+import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
 import com.fretmaster.ui.theme.TextDimGray
@@ -87,16 +89,25 @@ fun StudioScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(
-                            shape = StudioSmallShape,
-                            color = RaisedSurface.copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, StrokeSubtle.copy(alpha = 0.8f)),
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(RaisedSurface.copy(alpha = 0.72f))
+                                .border(
+                                    1.dp,
+                                    Brush.linearGradient(
+                                        listOf(accent.copy(alpha = 0.55f), StrokeSubtle.copy(alpha = 0.55f)),
+                                    ),
+                                    RoundedCornerShape(14.dp),
+                                ),
                         ) {
-                            IconButton(onClick = onBack) {
+                            IconButton(onClick = onBack, modifier = Modifier.fillMaxSize()) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Back",
                                     tint = TextWhite,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -109,21 +120,49 @@ fun StudioScreen(
                                 text = title,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     color = TextWhite,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                 ),
                             )
                             Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                                text = subtitle.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(color = accent),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
                     }
                     Spacer(Modifier.height(10.dp))
+                    NeonHairline(colors = listOf(accent, NeonViolet, accent))
                 }
             },
             content = { padding -> content(padding) },
         )
+    }
+}
+
+@Composable
+fun StudioIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+) {
+    Box(
+        modifier = modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(RaisedSurface.copy(alpha = 0.72f))
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.60f), StrokeSubtle.copy(alpha = 0.50f)),
+                ),
+                RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = accent, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -133,27 +172,23 @@ fun StudioPanel(
     accent: Color = MaterialTheme.colorScheme.primary,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    NeonCard(
         modifier = modifier.fillMaxWidth(),
         shape = StudioShape,
-        color = CardSurface.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, StrokeSubtle.copy(alpha = 0.78f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Box(
-            modifier = Modifier.background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.13f),
-                        RaisedSurface.copy(alpha = 0.58f),
-                        CardSurface.copy(alpha = 0.96f),
-                    ),
-                ),
+        borderColors = listOf(
+            accent.copy(alpha = 0.55f),
+            NeonViolet.copy(alpha = 0.30f),
+            StrokeSubtle.copy(alpha = 0.60f),
+        ),
+        fill = Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.14f),
+                RaisedSurface.copy(alpha = 0.72f),
+                CardSurface.copy(alpha = 0.94f),
             ),
-        ) {
-            Column(modifier = Modifier.padding(18.dp), content = content)
-        }
+        ),
+    ) {
+        Column(modifier = Modifier.padding(18.dp), content = content)
     }
 }
 
@@ -168,15 +203,19 @@ fun StudioHeroPanel(
 ) {
     StudioPanel(modifier = modifier, accent = accent) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                modifier = Modifier.size(56.dp),
-                shape = StudioSmallShape,
-                color = accent.copy(alpha = 0.17f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.10f)),
+                        ),
+                    )
+                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
-                }
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
             }
             Column(
                 modifier = Modifier
@@ -187,11 +226,14 @@ fun StudioHeroPanel(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall.copy(
                         color = TextWhite,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                     ),
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(text = subtitle, style = MaterialTheme.typography.bodyMedium.copy(color = TextGray))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                )
             }
             trailing?.invoke()
         }
@@ -209,9 +251,11 @@ fun StudioPillButton(
     TextButton(
         onClick = onClick,
         modifier = modifier,
-        shape = StudioSmallShape,
-        colors = ButtonDefaults.textButtonColors(containerColor = accent.copy(alpha = 0.16f)),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.46f)),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = accent.copy(alpha = 0.16f),
+        ),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
@@ -249,12 +293,12 @@ fun StudioTextField(
             focusedTextColor = TextWhite,
             unfocusedTextColor = TextWhite,
             focusedBorderColor = accent,
-            unfocusedBorderColor = StrokeSubtle,
+            unfocusedBorderColor = StrokeSubtle.copy(alpha = 0.9f),
             focusedLabelColor = accent,
             unfocusedLabelColor = TextGray,
             cursorColor = accent,
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
+            focusedContainerColor = RaisedSurface.copy(alpha = 0.55f),
+            unfocusedContainerColor = RaisedSurface.copy(alpha = 0.40f),
         ),
     )
 }
@@ -267,32 +311,37 @@ fun StudioChip(
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    color = if (selected) accent else TextGray,
-                ),
+    val shape = RoundedCornerShape(50)
+    val background = if (selected) {
+        Brush.horizontalGradient(
+            listOf(accent.copy(alpha = 0.34f), NeonViolet.copy(alpha = 0.22f)),
+        )
+    } else {
+        Brush.horizontalGradient(
+            listOf(RaisedSurface.copy(alpha = 0.60f), RaisedSurface.copy(alpha = 0.38f)),
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .border(
+                1.dp,
+                if (selected) accent.copy(alpha = 0.85f) else StrokeSubtle.copy(alpha = 0.75f),
+                shape,
             )
-        },
-        modifier = modifier,
-        shape = StudioSmallShape,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = RaisedSurface.copy(alpha = 0.55f),
-            labelColor = TextGray,
-            selectedContainerColor = accent.copy(alpha = 0.18f),
-            selectedLabelColor = accent,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = StrokeSubtle,
-            selectedBorderColor = accent.copy(alpha = 0.55f),
-        ),
-    )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = if (selected) TextWhite else TextGray,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+        )
+    }
 }
 
 /**
@@ -307,33 +356,45 @@ fun SegmentedTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = StudioSmallShape,
-        color = RaisedSurface.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, StrokeSubtle.copy(alpha = 0.85f)),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(StudioSmallShape)
+            .background(RaisedSurface.copy(alpha = 0.52f))
+            .border(1.dp, StrokeSubtle.copy(alpha = 0.8f), StudioSmallShape)
+            .padding(4.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             items.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
-                Surface(
-                    onClick = { onSelect(index) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) accent.copy(alpha = 0.20f) else Color.Transparent,
-                    border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.65f)) else null,
+                val shape = RoundedCornerShape(12.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(
+                            if (selected) {
+                                Brush.horizontalGradient(
+                                    listOf(accent.copy(alpha = 0.46f), NeonViolet.copy(alpha = 0.30f)),
+                                )
+                            } else {
+                                Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                            },
+                        )
+                        .border(
+                            1.dp,
+                            if (selected) accent.copy(alpha = 0.75f) else Color.Transparent,
+                            shape,
+                        )
+                        .clickable { onSelect(index) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            color = if (selected) accent else TextGray,
+                            color = if (selected) TextWhite else TextGray.copy(alpha = 0.9f),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         ),
                     )

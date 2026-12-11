@@ -56,7 +56,7 @@ import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioShape
 import com.fretmaster.components.rememberMicPermission
 import com.fretmaster.data.model.VoiceType
-import com.fretmaster.ui.theme.BrassGold
+import com.fretmaster.ui.theme.NeonCyan
 import com.fretmaster.ui.theme.ElectricBlue
 import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.RaisedSurface
@@ -95,7 +95,7 @@ fun ScaleFinderScreen(
     StudioScreen(
         title = "Scale Finder",
         subtitle = "Find your range and strongest keys",
-        accent = ElectricBlue,
+        accent = NeonCyan,
         onBack = onBack,
     ) { padding ->
         Column(
@@ -111,7 +111,7 @@ fun ScaleFinderScreen(
                 "Voice scan",
                 "Sing or hum across your range, then apply a suggested key.",
                 Icons.Default.GraphicEq,
-                ElectricBlue,
+                NeonCyan,
             )
 
             if (state.error.isNotBlank()) {
@@ -220,7 +220,7 @@ private fun ScanningContent(
         Spacer(Modifier.height(14.dp))
         Text(
             currentNote.ifEmpty { "--" },
-            style = MaterialTheme.typography.displayMedium.copy(color = BrassGold, fontWeight = FontWeight.ExtraBold),
+            style = MaterialTheme.typography.displayMedium.copy(color = NeonCyan, fontWeight = FontWeight.ExtraBold),
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Text(
@@ -264,7 +264,7 @@ private fun ScanningContent(
             onClick = onFinish,
             modifier = Modifier.fillMaxWidth().height(56.dp),
             shape = StudioShape,
-            colors = ButtonDefaults.buttonColors(containerColor = BrassGold),
+            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan),
         ) {
             Icon(Icons.Default.Stop, contentDescription = null)
             Spacer(Modifier.size(8.dp))
@@ -320,7 +320,7 @@ private fun LiveWaveform(waveform: StateFlow<FloatArray>) {
                     val halfHeight = centerY * amplitude
                     val color = lerp(
                         ElectricBlue,
-                        BrassGold,
+                        NeonCyan,
                         index.toFloat() / (samples.size - 1),
                     )
                     drawLine(
@@ -359,7 +359,7 @@ private fun LiveNoteChip(label: String, note: String, modifier: Modifier) {
             Text(
                 note.ifEmpty { "—" },
                 style = MaterialTheme.typography.titleLarge.copy(
-                    color = if (note.isEmpty()) TextGray else BrassGold,
+                    color = if (note.isEmpty()) TextGray else NeonCyan,
                     fontWeight = FontWeight.ExtraBold,
                 ),
             )
@@ -389,7 +389,7 @@ private fun ResultContent(
     }
     val fullText = if (lowNote == highNote) lowNote else "$lowNote – $highNote"
 
-    StudioPanel(accent = BrassGold) {
+    StudioPanel(accent = NeonCyan) {
         Text(
             "Your voice",
             style = MaterialTheme.typography.headlineSmall.copy(color = TextWhite, fontWeight = FontWeight.ExtraBold),
@@ -404,7 +404,7 @@ private fun ResultContent(
                 Text(
                     comfortableText,
                     style = MaterialTheme.typography.displaySmall.copy(
-                        color = BrassGold,
+                        color = NeonCyan,
                         fontWeight = FontWeight.ExtraBold,
                     ),
                 )
@@ -424,7 +424,7 @@ private fun ResultContent(
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            RangeLegend(BrassGold, "Comfortable")
+            RangeLegend(NeonCyan, "Comfortable")
             RangeLegend(ElectricBlue.copy(alpha = 0.35f), "Full range")
         }
         if (shortSample) {
@@ -468,7 +468,7 @@ private fun ResultContent(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         ) {
                             rowKeys.forEach { key ->
-                                StudioPillButton(key, { onApplyKey(key) }, BrassGold, Modifier.weight(1f))
+                                StudioPillButton(key, { onApplyKey(key) }, NeonCyan, Modifier.weight(1f))
                             }
                             repeat(3 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -535,7 +535,7 @@ private fun RangeBar(
                 val comfortStartX = size.width * comfortStartFraction
                 val comfortEndX = size.width * comfortEndFraction
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(ElectricBlue, BrassGold)),
+                    brush = Brush.horizontalGradient(listOf(ElectricBlue, NeonCyan)),
                     topLeft = Offset(comfortStartX, 0f),
                     size = Size((comfortEndX - comfortStartX).coerceAtLeast(size.height), size.height),
                     cornerRadius = CornerRadius(radius, radius),

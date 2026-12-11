@@ -8,17 +8,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ColorOnAccent = Color(0xFF14100A)
+private val ColorOnAccent = Color(0xFF04060D)
 
 private val FretMasterColorScheme = darkColorScheme(
-    primary = BrassGold,
-    secondary = ElectricBlue,
+    primary = ElectricBlue,
+    secondary = NeonCyan,
     tertiary = NeonPink,
-    background = DeepBlack,
+    background = InkBlack,
     surface = DarkCharcoal,
     surfaceVariant = CardSurface,
     onPrimary = ColorOnAccent,
-    onSecondary = DeepBlack,
+    onSecondary = ColorOnAccent,
     onTertiary = TextWhite,
     onBackground = TextWhite,
     onSurface = TextWhite,
@@ -27,11 +27,11 @@ private val FretMasterColorScheme = darkColorScheme(
 )
 
 private val FretMasterShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 @Composable

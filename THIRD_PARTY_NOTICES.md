@@ -18,3 +18,11 @@ provenance.
 | Electronic | "Answering Machine Beep" (sound #1616) | Joseph Sardin, [BigSoundBank](https://bigsoundbank.com/s1616.html) |
 | Hi-Hat | "Hi-hat close #1" (sound #2292) | Joseph Sardin, [BigSoundBank](https://bigsoundbank.com/s2292.html) |
 | Snare | "Snare drum #1" (sound #2304) | Joseph Sardin, [BigSoundBank](https://bigsoundbank.com/s2304.html) |
+
+## Chakra Petch typeface
+
+The interface uses **Chakra Petch** by Cadson Demak, released under the
+**SIL Open Font License 1.1**. The full license text ships with the app at
+`app/src/main/assets/licenses/OFL-ChakraPetch.txt`.
+
+Source: [Google Fonts – Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch)

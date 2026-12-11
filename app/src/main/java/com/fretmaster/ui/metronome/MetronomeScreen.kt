@@ -69,7 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.FretMasterApp
+import com.fretmaster.components.NeonDragHandle
 import com.fretmaster.components.StudioHeroPanel
+import com.fretmaster.components.StudioIconButton
 import com.fretmaster.components.StudioPanel
 import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioShape
@@ -121,9 +123,12 @@ fun MetronomeScreen(
         accent = NeonPink,
         onBack = onBack,
         actions = {
-            IconButton(onClick = viewModel::showPresets) {
-                Icon(Icons.Default.BookmarkBorder, contentDescription = "Presets", tint = NeonPink)
-            }
+            StudioIconButton(
+                icon = Icons.Default.BookmarkBorder,
+                contentDescription = "Presets",
+                accent = NeonPink,
+                onClick = viewModel::showPresets,
+            )
         },
     ) { padding ->
         Column(
@@ -470,6 +475,7 @@ private fun PresetSheet(
         sheetState = sheetState,
         containerColor = CardSurface,
         shape = StudioShape,
+        dragHandle = { NeonDragHandle() },
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp)) {
             Text(

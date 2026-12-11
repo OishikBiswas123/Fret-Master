@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.FretMasterApp
 import com.fretmaster.components.ChordDiagram
+import com.fretmaster.components.NeonDragHandle
 import com.fretmaster.components.SegmentedTabs
 import com.fretmaster.components.StudioChip
 import com.fretmaster.components.StudioHeroPanel
@@ -66,10 +67,9 @@ import com.fretmaster.components.StudioSmallShape
 import com.fretmaster.components.StudioTextField
 import com.fretmaster.data.model.ChordInstrument
 import com.fretmaster.data.model.ChordShape
-import com.fretmaster.ui.theme.BrassGold
+import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.ElectricBlue
-import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
 import com.fretmaster.ui.theme.TextGray
@@ -90,7 +90,7 @@ fun LearnerScreen(
     StudioScreen(
         title = "Chord Lessons",
         subtitle = "Shapes, voicings, sound",
-        accent = BrassGold,
+        accent = NeonPink,
         onBack = backAction,
     ) { padding ->
         when (state.viewMode) {
@@ -166,13 +166,13 @@ private fun BrowseContent(
                     selected = state.selectedCategory == "All" && !state.favouritesOnly,
                     onClick = { onSelectCategory("All") },
                     label = "All",
-                    accent = BrassGold,
+                    accent = NeonPink,
                 )
                 StudioChip(
                     selected = state.selectedCategory != "All" && !state.favouritesOnly,
                     onClick = { showCategories = true },
                     label = if (state.selectedCategory == "All") "Category ▾" else "${state.selectedCategory} ▾",
-                    accent = BrassGold,
+                    accent = NeonPink,
                 )
             }
             LazyVerticalGrid(
@@ -188,14 +188,14 @@ private fun BrowseContent(
                         "Chord library",
                         "Browse guitar and ukulele shapes, study fingerings, and hear each voicing.",
                         Icons.Default.LibraryMusic,
-                        BrassGold,
+                        NeonPink,
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SegmentedTabs(
                         items = ChordInstrument.entries.map { it.title },
                         selectedIndex = state.instrument.ordinal,
-                        accent = BrassGold,
+                        accent = NeonPink,
                         onSelect = { index -> onSelectInstrument(ChordInstrument.entries[index]) },
                     )
                 }
@@ -205,7 +205,7 @@ private fun BrowseContent(
                         onValueChange = onQueryChange,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = "Search chords, e.g. Cadd9 or Am7",
-                        accent = BrassGold,
+                        accent = NeonPink,
                         singleLine = true,
                     )
                 }
@@ -218,11 +218,11 @@ private fun BrowseContent(
                 }
                 if (filteredChords.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        StudioPanel(accent = BrassGold) {
+                        StudioPanel(accent = NeonPink) {
                             Icon(
                                 Icons.Default.Search,
                                 contentDescription = null,
-                                tint = BrassGold,
+                                tint = NeonPink,
                                 modifier = Modifier.align(Alignment.CenterHorizontally).size(34.dp),
                             )
                             Spacer(Modifier.height(10.dp))
@@ -256,7 +256,11 @@ private fun BrowseContent(
             }
         }
         if (showCategories) {
-            ModalBottomSheet(onDismissRequest = { showCategories = false }) {
+            ModalBottomSheet(
+                onDismissRequest = { showCategories = false },
+                containerColor = CardSurface,
+                dragHandle = { NeonDragHandle() },
+            ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -276,7 +280,7 @@ private fun BrowseContent(
                                 showCategories = false
                             },
                             label = "All",
-                            accent = BrassGold,
+                            accent = NeonPink,
                         )
                         state.categories.forEach { cat ->
                             StudioChip(
@@ -286,7 +290,7 @@ private fun BrowseContent(
                                     showCategories = false
                                 },
                                 label = cat.name,
-                                accent = BrassGold,
+                                accent = NeonPink,
                             )
                         }
                     }
@@ -322,7 +326,7 @@ private fun ChordCard(
                     Icon(
                         imageVector = if (isFavourite) Icons.Default.Star else Icons.Default.StarBorder,
                         contentDescription = if (isFavourite) "Remove ${chord.name} from favourites" else "Add ${chord.name} to favourites",
-                        tint = if (isFavourite) BrassGold else TextGray,
+                        tint = if (isFavourite) NeonPink else TextGray,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -362,10 +366,10 @@ private fun PracticeContent(
             "Practice mode",
             "Move through the set and train your ear with each chord.",
             Icons.Default.LibraryMusic,
-            ElectricBlue,
+            NeonPink,
         )
         chord?.let { c ->
-            StudioPanel(accent = BrassGold) {
+            StudioPanel(accent = NeonPink) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -373,13 +377,13 @@ private fun PracticeContent(
                 ) {
                     Text(
                         "${currentIndex + 1} / $totalChords",
-                        style = MaterialTheme.typography.labelLarge.copy(color = BrassGold),
+                        style = MaterialTheme.typography.labelLarge.copy(color = NeonPink),
                     )
                     IconButton(onClick = onToggleFavourite) {
                         Icon(
                             imageVector = if (isFavourite) Icons.Default.Star else Icons.Default.StarBorder,
                             contentDescription = if (isFavourite) "Remove from favourites" else "Add to favourites",
-                            tint = if (isFavourite) BrassGold else TextGray,
+                            tint = if (isFavourite) NeonPink else TextGray,
                         )
                     }
                 }
@@ -415,7 +419,7 @@ private fun PracticeContent(
                     Button(
                         onClick = onPlay,
                         shape = StudioSmallShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = BrassGold),
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonPink),
                     ) {
                         Icon(
                             if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
@@ -434,7 +438,7 @@ private fun PracticeContent(
                     }
                 }
             }
-        } ?: StudioPanel(accent = BrassGold) {
+        } ?: StudioPanel(accent = NeonPink) {
             Text(
                 "Nothing selected. Go back and pick a chord.",
                 style = MaterialTheme.typography.bodyLarge.copy(color = TextGray),

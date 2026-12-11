@@ -17,10 +17,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fretmaster.data.model.ChordShape
 
-private val FretLineColor = Color(0xFF7A8591)
-private val NutColor = Color(0xFFD6A85C)
-private val DotColor = Color(0xFFF5EFE4)
-private val MarkerColor = Color(0xFFA8B0B9)
+private val FretLineColor = Color(0xFF4A5578)
+private val NutColor = Color(0xFF45E4FF)
+private val DotColor = Color(0xFFF4F6FF)
+private val BarreColor = Color(0xFFFF4FA3)
+private val MarkerColor = Color(0xFF8E9BC2)
 
 /**
  * Draws a chord diagram with a computed base fret, so shapes above the fifth
@@ -95,7 +96,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
             val endX = stringSpacing * (range.last + 1)
             val radius = fretSpacing * 0.36f
             drawRoundRect(
-                color = DotColor,
+                color = BarreColor,
                 topLeft = Offset(startX, y - radius),
                 size = Size(endX - startX, radius * 2),
                 cornerRadius = CornerRadius(radius, radius),
@@ -119,7 +120,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
                 fret == minFret && barreRange?.contains(string) == true -> Unit
                 fret >= baseFret && fret < baseFret + fretCount -> {
                     val y = topMargin + (fret - baseFret) * fretSpacing + fretSpacing * 0.5f
-                    drawCircle(Color(0x66313B46), radius = fretSpacing * 0.43f, center = Offset(x + 1.5f, y + 2f))
+                    drawCircle(Color(0x6610182B), radius = fretSpacing * 0.43f, center = Offset(x + 1.5f, y + 2f))
                     drawCircle(DotColor, radius = fretSpacing * 0.38f, center = Offset(x, y))
                     val finger = chord.fingers.getOrElse(string) { 0 }
                     if (finger > 0) drawFingerNumber(finger.toString(), Offset(x, y), fretSpacing)
@@ -131,7 +132,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
 
 private fun DrawScope.drawFingerNumber(text: String, center: Offset, fretSpacing: Float) {
     val paint = android.graphics.Paint().apply {
-        color = android.graphics.Color.rgb(20, 16, 10)
+        color = android.graphics.Color.rgb(8, 10, 20)
         textSize = fretSpacing * 0.36f
         textAlign = android.graphics.Paint.Align.CENTER
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
@@ -142,7 +143,7 @@ private fun DrawScope.drawFingerNumber(text: String, center: Offset, fretSpacing
 
 private fun DrawScope.drawFretLabel(text: String, center: Offset, fretSpacing: Float) {
     val paint = android.graphics.Paint().apply {
-        color = android.graphics.Color.rgb(214, 168, 92)
+        color = android.graphics.Color.rgb(69, 228, 255)
         textSize = fretSpacing * 0.40f
         textAlign = android.graphics.Paint.Align.RIGHT
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)

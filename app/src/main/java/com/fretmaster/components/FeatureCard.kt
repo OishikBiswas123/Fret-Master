@@ -2,10 +2,11 @@ package com.fretmaster.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -33,20 +35,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.fretmaster.ui.theme.BrassGold
-import com.fretmaster.ui.theme.CardSurface
+import androidx.compose.ui.unit.sp
 import com.fretmaster.ui.theme.ElectricBlue
-import com.fretmaster.ui.theme.FretGreen
+import com.fretmaster.ui.theme.NeonCoral
+import com.fretmaster.ui.theme.NeonCyan
 import com.fretmaster.ui.theme.NeonPink
-import com.fretmaster.ui.theme.RaisedSurface
+import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.StrokeSubtle
-import com.fretmaster.ui.theme.TextDimGray
 import com.fretmaster.ui.theme.TextGray
 import com.fretmaster.ui.theme.TextWhite
 
@@ -59,11 +61,11 @@ data class FeatureItem(
 )
 
 val features = listOf(
-    FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, BrassGold, "transposer"),
-    FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, ElectricBlue, "scale_finder"),
-    FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, FretGreen, "tuner"),
-    FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, Color(0xFFB796F6), "learner"),
-    FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonPink, "metronome"),
+    FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, ElectricBlue, "transposer"),
+    FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
+    FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
+    FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, NeonPink, "learner"),
+    FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
 )
 
 @Composable
@@ -71,62 +73,82 @@ fun FeatureCard(
     feature: FeatureItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    index: Int = 0,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.985f else 1f,
+        targetValue = if (isPressed) 0.98f else 1f,
         animationSpec = tween(120),
         label = "pressScale",
     )
-    val shape = RoundedCornerShape(22.dp)
+    val accent = feature.iconBgColor
+    val shape = RoundedCornerShape(20.dp)
 
-    Surface(
-        onClick = onClick,
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .scale(scale),
-        shape = shape,
-        color = CardSurface,
-        border = BorderStroke(1.dp, StrokeSubtle),
-        interactionSource = interactionSource,
-        tonalElevation = 1.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Box(
-            modifier = Modifier.background(
+            .scale(scale)
+            .clip(shape)
+            .background(
                 Brush.horizontalGradient(
-                    colors = listOf(
-                        feature.iconBgColor.copy(alpha = 0.10f),
-                        RaisedSurface.copy(alpha = 0.66f),
-                        CardSurface,
+                    listOf(
+                        accent.copy(alpha = 0.16f),
+                        Color(0xFF11162A).copy(alpha = 0.92f),
+                        Color(0xFF0B0E18).copy(alpha = 0.94f),
                     ),
                 ),
+            )
+            .border(
+                1.dp,
+                Brush.horizontalGradient(
+                    listOf(accent.copy(alpha = 0.50f), StrokeSubtle.copy(alpha = 0.55f)),
+                ),
+                shape,
             ),
+    ) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            color = Color.Transparent,
+            interactionSource = interactionSource,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    modifier = Modifier.size(58.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = feature.iconBgColor.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, feature.iconBgColor.copy(alpha = 0.42f)),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = feature.icon,
-                            contentDescription = feature.title,
-                            modifier = Modifier.size(27.dp),
-                            tint = feature.iconBgColor,
+                Text(
+                    text = (index + 1).toString().padStart(2, '0'),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        color = accent.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                    ),
+                    modifier = Modifier.width(24.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.08f)),
+                            ),
                         )
-                    }
+                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = feature.icon,
+                        contentDescription = feature.title,
+                        modifier = Modifier.size(24.dp),
+                        tint = accent,
+                    )
                 }
 
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(13.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -136,29 +158,30 @@ fun FeatureCard(
                             color = TextWhite,
                         ),
                     )
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = feature.description,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                        maxLines = 3,
                     )
                 }
 
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
 
-                Surface(
-                    modifier = Modifier.size(42.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, TextDimGray.copy(alpha = 0.42f)),
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.12f))
+                        .border(1.dp, accent.copy(alpha = 0.40f), CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open",
-                            tint = feature.iconBgColor,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Open",
+                        tint = accent,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
@@ -171,16 +194,33 @@ fun FeatureSectionHeader(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Default.GraphicEq,
-            contentDescription = null,
-            tint = BrassGold,
-            modifier = Modifier.size(20.dp),
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.verticalGradient(listOf(NeonCyan, NeonViolet, NeonPink)),
+                ),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             text = "Practice tools",
             style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
+            modifier = Modifier.weight(1f),
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.GraphicEq,
+                contentDescription = null,
+                tint = NeonCyan,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "05",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
+            )
+        }
     }
 }
