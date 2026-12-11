@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
@@ -37,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -137,58 +140,121 @@ private fun BrowseContent(
     } else {
         "${filteredChords.size} chord${if (filteredChords.size == 1) "" else "s"}"
     }
-    Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        StudioHeroPanel(
-            "Chord library",
-            "Browse guitar and ukulele shapes, study fingerings, and hear each voicing.",
-            Icons.Default.LibraryMusic,
-            BrassGold,
-        )
-        SegmentedTabs(
-            items = ChordInstrument.entries.map { it.title },
-            selectedIndex = state.instrument.ordinal,
-            accent = BrassGold,
-            onSelect = { index -> onSelectInstrument(ChordInstrument.entries[index]) },
-        )
-        StudioTextField(
-            value = state.query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = "Search chords, e.g. Cadd9 or Am7",
-            accent = BrassGold,
-            singleLine = true,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StudioChip(
-                selected = state.favouritesOnly,
-                onClick = onToggleFavouritesOnly,
-                label = "★ Favourites (${state.favouriteCount})",
-                accent = NeonPink,
-            )
-            StudioChip(
-                selected = state.selectedCategory == "All" && !state.favouritesOnly,
-                onClick = { onSelectCategory("All") },
-                label = "All",
-                accent = BrassGold,
-            )
-            StudioChip(
-                selected = state.selectedCategory != "All" && !state.favouritesOnly,
-                onClick = { showCategories = true },
-                label = if (state.selectedCategory == "All") "Category ▾" else "${state.selectedCategory} ▾",
-                accent = BrassGold,
-            )
+    val gridState = rememberLazyGridState()
+    // A new filter or instrument is a new set: start it from the top.
+    LaunchedEffect(state.instrument, state.selectedCategory, state.query, state.favouritesOnly) {
+        gridState.scrollToItem(0)
+    }
+    // The filter row stays pinned under the app bar; everything below it
+    // travels with the grid so the chord list gets the rest of the screen.
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StudioChip(
+                    selected = state.favouritesOnly,
+                    onClick = onToggleFavouritesOnly,
+                    label = "★ Favourites (${state.favouriteCount})",
+                    accent = NeonPink,
+                )
+                StudioChip(
+                    selected = state.selectedCategory == "All" && !state.favouritesOnly,
+                    onClick = { onSelectCategory("All") },
+                    label = "All",
+                    accent = BrassGold,
+                )
+                StudioChip(
+                    selected = state.selectedCategory != "All" && !state.favouritesOnly,
+                    onClick = { showCategories = true },
+                    label = if (state.selectedCategory == "All") "Category ▾" else "${state.selectedCategory} ▾",
+                    accent = BrassGold,
+                )
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                state = gridState,
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    StudioHeroPanel(
+                        "Chord library",
+                        "Browse guitar and ukulele shapes, study fingerings, and hear each voicing.",
+                        Icons.Default.LibraryMusic,
+                        BrassGold,
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SegmentedTabs(
+                        items = ChordInstrument.entries.map { it.title },
+                        selectedIndex = state.instrument.ordinal,
+                        accent = BrassGold,
+                        onSelect = { index -> onSelectInstrument(ChordInstrument.entries[index]) },
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    StudioTextField(
+                        value = state.query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "Search chords, e.g. Cadd9 or Am7",
+                        accent = BrassGold,
+                        singleLine = true,
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        countLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(color = TextGray),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                if (filteredChords.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        StudioPanel(accent = BrassGold) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = BrassGold,
+                                modifier = Modifier.align(Alignment.CenterHorizontally).size(34.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                if (state.favouritesOnly && state.favouriteCount == 0) "No favourites yet" else "No chords match",
+                                style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                            Text(
+                                if (state.favouritesOnly && state.favouriteCount == 0) {
+                                    "Tap the star on any chord to keep it close at hand."
+                                } else {
+                                    "Try a different spelling, like \"F#m\" or \"Cmaj7\"."
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(filteredChords) { index, chord ->
+                        ChordCard(
+                            chord = chord,
+                            isFavourite = state.isFavourite(chord.name),
+                            onClick = { onSelectChord(index) },
+                            onToggleFavourite = { onToggleFavourite(chord.name) },
+                        )
+                    }
+                }
+            }
         }
-        Text(
-            countLabel,
-            style = MaterialTheme.typography.labelMedium.copy(color = TextGray),
-            modifier = Modifier.padding(start = 4.dp),
-        )
         if (showCategories) {
             ModalBottomSheet(onDismissRequest = { showCategories = false }) {
                 Column(
@@ -224,49 +290,6 @@ private fun BrowseContent(
                             )
                         }
                     }
-                }
-            }
-        }
-        if (filteredChords.isEmpty()) {
-            StudioPanel(accent = BrassGold) {
-                Icon(
-                    Icons.Default.Search,
-                    contentDescription = null,
-                    tint = BrassGold,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).size(34.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (state.favouritesOnly && state.favouriteCount == 0) "No favourites yet" else "No chords match",
-                    style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                Text(
-                    if (state.favouritesOnly && state.favouriteCount == 0) {
-                        "Tap the star on any chord to keep it close at hand."
-                    } else {
-                        "Try a different spelling, like \"F#m\" or \"Cmaj7\"."
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(bottom = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(filteredChords) { index, chord ->
-                    ChordCard(
-                        chord = chord,
-                        isFavourite = state.isFavourite(chord.name),
-                        onClick = { onSelectChord(index) },
-                        onToggleFavourite = { onToggleFavourite(chord.name) },
-                    )
                 }
             }
         }
