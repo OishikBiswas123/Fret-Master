@@ -1,8 +1,10 @@
 package com.fretmaster.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -11,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
@@ -31,279 +33,496 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.fretmaster.R
+import com.fretmaster.ui.theme.DeepBlack
 import com.fretmaster.ui.theme.ElectricBlue
-import com.fretmaster.ui.theme.InkBlack
+import com.fretmaster.ui.theme.FretMasterFont
 import com.fretmaster.ui.theme.NeonCoral
 import com.fretmaster.ui.theme.NeonCyan
 import com.fretmaster.ui.theme.NeonPink
-import com.fretmaster.ui.theme.NeonSweep
 import com.fretmaster.ui.theme.NeonViolet
-import com.fretmaster.ui.theme.StrokeSubtle
 import com.fretmaster.ui.theme.TextGray
 import com.fretmaster.ui.theme.TextWhite
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
- * Home stage: the four neon instruments drift above animated cloud haze,
- * under a gradient wordmark. Purely decorative — the settings button and all
- * navigation live in HomeScreen.
+ * The home stage: a living neon set with four instruments drifting through
+ * coloured smoke, light ribbons and dust. One instrument is in the spotlight at
+ * a time; the others orbit, breathe, tilt and fade around it.
+ *
+ * Motion is driven by two endless clocks and every animated value is read
+ * inside a draw or graphics layer, so the hero never recomposes per frame.
  */
 @Composable
 fun NeonGuitarHero(modifier: Modifier = Modifier) {
-    val floatSlow by rememberFloat(durationMillis = 5200, distance = 5f)
-    val floatMedium by rememberFloat(durationMillis = 4200, distance = 6f)
-    val floatFast by rememberFloat(durationMillis = 3600, distance = 4f)
-    val floatLite by rememberFloat(durationMillis = 6100, distance = 5f)
+    val ambient = rememberHeroPhase(120_000, "ambient")
+    val spotlight = rememberHeroPhase(44_000, "spotlight")
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color(0xFF0A0D1A).copy(alpha = 0.35f), Color.Transparent),
-                ),
-            ),
-    ) {
-        StageGlow(Modifier.fillMaxSize())
+    val sprites = rememberHeroSprites()
+    val clouds = rememberHeroClouds()
+    val backMotes = rememberHeroMotes(foreground = false)
+    val frontMotes = rememberHeroMotes(foreground = true)
+    val ribbons = rememberHeroRibbons()
+    val measures = rememberHeroMeasures()
 
-        // Instruments are laid out like a band on stage.
-        Instrument(
-            resId = R.drawable.acoustic_guitar_hero,
-            height = 230.dp,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = (-26).dp, y = 34.dp)
-                .graphicsLayer { translationY = floatSlow.dp.toPx() },
-        )
-        Instrument(
-            resId = R.drawable.electric_guitar_hero,
-            height = 300.dp,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 34.dp, y = (-10).dp)
-                .graphicsLayer { translationY = floatMedium.dp.toPx() },
-        )
-        Instrument(
-            resId = R.drawable.ukulele_hero,
-            height = 128.dp,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = 132.dp, y = 18.dp)
-                .graphicsLayer { translationY = floatFast.dp.toPx() },
-        )
-        Instrument(
-            resId = R.drawable.bass_hero,
-            height = 196.dp,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 6.dp, y = 176.dp)
-                .graphicsLayer { translationY = floatLite.dp.toPx() },
-        )
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(70)
+        entered = true
+    }
+    val entrance by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+        label = "heroEntrance",
+    )
 
-        // Scrim so the wordmark stays legible over the instruments and the
-        // stage melts into the page instead of ending on a hard edge.
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawHeroBackdrop(clouds, backMotes, sprites, ribbons, measures, ambient.value)
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.68f to InkBlack.copy(alpha = 0.62f),
-                        0.88f to InkBlack.copy(alpha = 0.55f),
-                        1f to Color.Transparent,
-                    ),
-                ),
-        )
-
-        // Stage label, tucked into the top-left corner.
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = NeonCyan.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f)),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 4.dp, top = 6.dp),
+                .graphicsLayer {
+                    alpha = entrance
+                    scaleX = 0.93f + 0.07f * entrance
+                    scaleY = 0.93f + 0.07f * entrance
+                },
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    "GUITAR PRACTICE STUDIO",
-                    style = MaterialTheme.typography.labelSmall.copy(color = NeonCyan, letterSpacing = 1.4.sp),
+            HeroInstruments.forEachIndexed { index, spec ->
+                HeroInstrument(
+                    spec = spec,
+                    index = index,
+                    ambient = ambient,
+                    spotlight = spotlight,
                 )
             }
         }
 
-        Column(
+        Canvas(Modifier.fillMaxSize()) {
+            drawHeroForeground(frontMotes, sprites, ambient.value)
+        }
+
+        HeroContent(
+            ambient = ambient,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Composable
+private fun rememberHeroPhase(durationMillis: Int, label: String): State<Float> {
+    val transition = rememberInfiniteTransition(label = "hero$label")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "${label}Phase",
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Instruments
+// ---------------------------------------------------------------------------
+
+private data class HeroInstrumentSpec(
+    val resId: Int,
+    val height: Dp,
+    val aspect: Float,
+    val accent: Color,
+    val orbitX: Dp,
+    val orbitY: Dp,
+    val orbitSpeed: Int,
+    val orbitPhase: Float,
+    val satelliteScale: Float,
+    val featuredScale: Float,
+    val satelliteTilt: Float,
+    val featuredDx: Dp,
+    val featuredDy: Dp,
+)
+
+private val HeroInstruments = listOf(
+    HeroInstrumentSpec(
+        resId = R.drawable.electric_guitar_hero,
+        height = 296.dp,
+        aspect = 1054f / 1492f,
+        accent = NeonCyan,
+        orbitX = 116.dp,
+        orbitY = 30.dp,
+        orbitSpeed = 3,
+        orbitPhase = 0f,
+        satelliteScale = 0.62f,
+        featuredScale = 1f,
+        satelliteTilt = 4f,
+        featuredDx = (-6).dp,
+        featuredDy = (-36).dp,
+    ),
+    HeroInstrumentSpec(
+        resId = R.drawable.acoustic_guitar_hero,
+        height = 272.dp,
+        aspect = 617f / 1492f,
+        accent = NeonPink,
+        orbitX = 128.dp,
+        orbitY = 34.dp,
+        orbitSpeed = 4,
+        orbitPhase = 3.9f,
+        satelliteScale = 0.60f,
+        featuredScale = 0.96f,
+        satelliteTilt = -8f,
+        featuredDx = (-2).dp,
+        featuredDy = (-30).dp,
+    ),
+    HeroInstrumentSpec(
+        resId = R.drawable.bass_hero,
+        height = 244.dp,
+        aspect = 398f / 1054f,
+        accent = NeonViolet,
+        orbitX = 120.dp,
+        orbitY = 32.dp,
+        orbitSpeed = 5,
+        orbitPhase = 5.5f,
+        satelliteScale = 0.58f,
+        featuredScale = 0.92f,
+        satelliteTilt = -5f,
+        featuredDx = 10.dp,
+        featuredDy = (-28).dp,
+    ),
+    HeroInstrumentSpec(
+        resId = R.drawable.ukulele_hero,
+        height = 152.dp,
+        aspect = 309f / 777f,
+        accent = NeonCoral,
+        orbitX = 136.dp,
+        orbitY = 36.dp,
+        orbitSpeed = 6,
+        orbitPhase = 0.9f,
+        satelliteScale = 0.60f,
+        featuredScale = 0.86f,
+        satelliteTilt = 9f,
+        featuredDx = 8.dp,
+        featuredDy = (-40).dp,
+    ),
+)
+
+@Composable
+private fun HeroInstrument(
+    spec: HeroInstrumentSpec,
+    index: Int,
+    ambient: State<Float>,
+    spotlight: State<Float>,
+) {
+    val context = LocalContext.current
+    val width = spec.height * spec.aspect
+    val glowBrush = remember(spec.accent) {
+        Brush.radialGradient(
+            listOf(
+                spec.accent.copy(alpha = 0.26f),
+                NeonViolet.copy(alpha = 0.08f),
+                Color.Transparent,
+            ),
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val t = ambient.value
+                val weight = instrumentWeight(spotlight.value, index)
+                val angle = t * HERO_TAU * spec.orbitSpeed + spec.orbitPhase
+
+                val orbitX = cos(angle) * spec.orbitX.toPx()
+                val orbitY = sin(angle) * spec.orbitY.toPx()
+                val bobX = sin(t * HERO_TAU * 7f + index * 1.3f) * 4.dp.toPx()
+                val bobY = cos(t * HERO_TAU * 6f + index * 0.7f) * 6.dp.toPx()
+                val satelliteX = orbitX + bobX
+                val satelliteY = orbitY + bobY
+
+                val featuredX = spec.featuredDx.toPx()
+                val featuredY = spec.featuredDy.toPx()
+                translationX = satelliteX + (featuredX - satelliteX) * weight
+                translationY = satelliteY + (featuredY - satelliteY) * weight
+
+                val shimmer = 0.92f + 0.08f * sin(t * HERO_TAU * 8f + index * 1.1f)
+                alpha = (0.34f + 0.62f * weight) * shimmer
+            },
+    ) {
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
+                .align(Alignment.Center)
+                .width(width)
+                .height(spec.height)
+                .graphicsLayer {
+                    val t = ambient.value
+                    val weight = instrumentWeight(spotlight.value, index)
+                    val scale = spec.satelliteScale + (spec.featuredScale - spec.satelliteScale) * weight
+                    val breathe = 1f + 0.018f * sin(t * HERO_TAU * 8f + index * 0.8f)
+                    scaleX = scale * breathe
+                    scaleY = scale * breathe
+
+                    val satelliteTilt = spec.satelliteTilt + 3f * sin(t * HERO_TAU * 5f + index)
+                    val featuredTilt = -6f + 1.5f * sin(t * HERO_TAU * 3f + index * 1.4f)
+                    rotationZ = satelliteTilt + (featuredTilt - satelliteTilt) * weight
+                },
         ) {
-            Text(
-                text = "FRETMASTER",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 44.sp,
-                    letterSpacing = 2.sp,
-                    brush = Brush.linearGradient(NeonSweep),
-                ),
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(width * 1.55f)
+                    .height(spec.height * 1.05f)
+                    .background(glowBrush)
+                    .graphicsLayer {
+                        alpha = 0.32f + 0.68f * instrumentWeight(spotlight.value, index)
+                    },
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Tune, transpose, train rhythm and learn chords in one neon-lit studio.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(spec.resId)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
             )
+        }
+    }
+}
 
-            Spacer(Modifier.height(14.dp))
+private fun instrumentWeight(spot: Float, index: Int): Float {
+    val base = spot * 4f
+    val slot = base.toInt()
+    val frac = base - slot
+    val current = slot % 4
+    val next = (slot + 1) % 4
+    val fadeStart = 0.80f
+    return when (index) {
+        current -> if (frac < fadeStart) 1f else 1f - smooth((frac - fadeStart) / (1f - fadeStart))
+        next -> if (frac < fadeStart) 0f else smooth((frac - fadeStart) / (1f - fadeStart))
+        else -> 0f
+    }
+}
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroStat(icon = Icons.Default.GraphicEq, label = "5 tools", accent = NeonPink)
-                HeroStat(icon = Icons.Default.LibraryMusic, label = "Guitar · Uke", accent = NeonViolet)
-            }
+private fun smooth(x: Float): Float {
+    val c = x.coerceIn(0f, 1f)
+    return c * c * (3f - 2f * c)
+}
+
+// ---------------------------------------------------------------------------
+// Wordmark + copy
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun HeroContent(ambient: State<Float>, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale
+            val base = (maxWidth.value * 0.118f).coerceIn(30f, 50f)
+            HeroWordmark(fontSize = (base / fontScale).sp, ambient = ambient)
+        }
+
+        Spacer(Modifier.height(4.dp))
+        KickerRow()
+        Spacer(Modifier.height(8.dp))
+        // Balanced hand-set break at default scale; natural wrapping once the
+        // user enlarges text (a hard break would strand a word at 130%).
+        val fontScale = LocalDensity.current.fontScale
+        Text(
+            text = if (fontScale > 1.15f) {
+                "Tune, transpose, train rhythm and learn chords in one neon-lit studio."
+            } else {
+                "Tune, transpose, train rhythm and learn chords\nin one neon-lit studio."
+            },
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = TextGray.copy(alpha = 0.92f),
+                lineHeight = 18.sp,
+            ),
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeroStat(Icons.Default.GraphicEq, "5 TOOLS", NeonCoral)
+            HeroStat(Icons.Default.LibraryMusic, "GUITAR · UKE", NeonCyan)
         }
     }
 }
 
 @Composable
-private fun rememberFloat(durationMillis: Int, distance: Float) = run {
-    val transition = rememberInfiniteTransition(label = "float")
-    transition.animateFloat(
-        initialValue = -distance,
-        targetValue = distance,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "floatY",
+private fun HeroWordmark(fontSize: TextUnit, ambient: State<Float>) {
+    val base = MaterialTheme.typography.displayLarge.copy(
+        fontFamily = FretMasterFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = fontSize,
+        lineHeight = fontSize * 1.08f,
+        letterSpacing = 0.5.sp,
+        textAlign = TextAlign.Center,
     )
+    val fill = Brush.horizontalGradient(
+        0f to NeonCoral,
+        0.23f to NeonPink,
+        0.50f to NeonViolet,
+        0.76f to ElectricBlue,
+        1f to NeonCyan,
+    )
+    val sheen = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.52f),
+        0.26f to Color.White.copy(alpha = 0.10f),
+        0.48f to Color.Transparent,
+    )
+    val extrusion = Color(0xFF1B0A2E)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { rotationZ = -1.1f },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Bloom.
+        Text(
+            text = "FRETMASTER",
+            style = base.copy(
+                color = NeonPink.copy(alpha = 0.02f),
+                shadow = Shadow(NeonPink.copy(alpha = 0.55f), Offset.Zero, blurRadius = 40f),
+            ),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .graphicsLayer { alpha = 0.74f + 0.26f * sin(ambient.value * HERO_TAU * 3f) },
+        )
+        Text(
+            text = "FRETMASTER",
+            style = base.copy(
+                color = NeonCyan.copy(alpha = 0.02f),
+                shadow = Shadow(NeonCyan.copy(alpha = 0.32f), Offset.Zero, blurRadius = 26f),
+            ),
+            modifier = Modifier.align(Alignment.Center),
+        )
+
+        // Extruded body.
+        for (layer in 5 downTo 1) {
+            Text(
+                text = "FRETMASTER",
+                style = base.copy(color = extrusion.copy(alpha = 0.94f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = (layer * 1.15f).dp, y = (layer * 1.15f).dp),
+            )
+        }
+
+        // Gradient face + metallic top light.
+        Text(
+            text = "FRETMASTER",
+            style = base.copy(brush = fill),
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Text(
+            text = "FRETMASTER",
+            style = base.copy(brush = sheen),
+            modifier = Modifier.align(Alignment.Center),
+        )
+    }
 }
 
 @Composable
-private fun Instrument(
-    resId: Int,
-    height: androidx.compose.ui.unit.Dp,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    SubcomposeAsyncImage(
-        model = ImageRequest.Builder(context)
-            .data(resId)
-            .crossfade(true)
-            .build(),
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = modifier.height(height),
-    )
+private fun KickerRow() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .width(26.dp)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, NeonCyan.copy(alpha = 0.7f)),
+                    ),
+                ),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "GUITAR PRACTICE STUDIO",
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = TextGray,
+                letterSpacing = 1.8.sp,
+            ),
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .width(26.dp)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(NeonPink.copy(alpha = 0.7f), Color.Transparent),
+                    ),
+                ),
+        )
+    }
 }
 
 @Composable
-private fun HeroStat(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    accent: Color,
-) {
+private fun HeroStat(icon: ImageVector, label: String, accent: Color) {
     Surface(
         shape = RoundedCornerShape(50),
         color = accent.copy(alpha = 0.09f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(7.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium.copy(color = TextWhite))
-        }
-    }
-}
-
-/** Neon horizon and the soft light spill under the instruments. */
-@Composable
-private fun StageGlow(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val horizon = h * 0.56f
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(ElectricBlue.copy(alpha = 0.20f), Color.Transparent),
-                center = Offset(w * 0.30f, horizon),
-                radius = w * 0.66f,
-            ),
-            radius = w * 0.66f,
-            center = Offset(w * 0.30f, horizon),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(NeonPink.copy(alpha = 0.18f), Color.Transparent),
-                center = Offset(w * 0.80f, horizon),
-                radius = w * 0.62f,
-            ),
-            radius = w * 0.62f,
-            center = Offset(w * 0.80f, horizon),
-        )
-
-        drawLine(
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, NeonCyan.copy(alpha = 0.55f), NeonPink.copy(alpha = 0.55f), Color.Transparent),
-            ),
-            start = Offset(0f, horizon),
-            end = Offset(w, horizon),
-            strokeWidth = 1.4f,
-        )
-
-        // Mirrored floor shimmer.
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    NeonPink.copy(alpha = 0.06f),
-                    Color.Transparent,
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TextWhite,
+                    letterSpacing = 0.6.sp,
                 ),
-                startY = horizon,
-                endY = h,
-            ),
-            topLeft = Offset(0f, horizon),
-            size = androidx.compose.ui.geometry.Size(w, h - horizon),
-        )
-
-        // A couple of faint stage beams.
-        for (i in 0..2) {
-            val x = w * (0.22f + i * 0.28f)
-            drawLine(
-                brush = Brush.verticalGradient(
-                    colors = listOf(NeonCoral.copy(alpha = 0.10f), Color.Transparent),
-                ),
-                start = Offset(x, 0f),
-                end = Offset(x + w * 0.12f, horizon),
-                strokeWidth = 1f,
             )
         }
-
-        drawCircle(
-            color = StrokeSubtle.copy(alpha = 0.35f),
-            radius = 2f,
-            center = Offset(w * 0.5f, horizon + 1f),
-        )
     }
 }

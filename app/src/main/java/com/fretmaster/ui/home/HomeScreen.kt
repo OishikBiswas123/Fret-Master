@@ -82,24 +82,28 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
-            Spacer(Modifier.height(8.dp))
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(372.dp),
+                    .height(470.dp),
             ) {
                 NeonGuitarHero(modifier = Modifier.fillMaxSize())
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(top = 12.dp, end = 16.dp)
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(DeepBlack.copy(alpha = 0.55f))
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    RaisedSurface.copy(alpha = 0.92f),
+                                    DeepBlack.copy(alpha = 0.55f),
+                                ),
+                            ),
+                        )
                         .border(
                             1.dp,
                             Brush.linearGradient(
@@ -119,54 +123,56 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Spacer(Modifier.height(18.dp))
 
-            val draft = remember { DraftStore(app).load() }
-            if (draft != null) {
-                ContinueCard(draft = draft, onClick = { onNavigate("transposer") })
+                val draft = remember { DraftStore(app).load() }
+                if (draft != null) {
+                    ContinueCard(draft = draft, onClick = { onNavigate("transposer") })
+                    Spacer(Modifier.height(22.dp))
+                }
+
+                FeatureSectionHeader()
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Five stage-ready tools for a focused session.",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    features.forEachIndexed { index, feature ->
+                        FeatureCard(
+                            feature = feature,
+                            onClick = { onNavigate(feature.route) },
+                            index = index,
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(22.dp))
-            }
-
-            FeatureSectionHeader()
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Five stage-ready tools for a focused session.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                features.forEachIndexed { index, feature ->
-                    FeatureCard(
-                        feature = feature,
-                        onClick = { onNavigate(feature.route) },
-                        index = index,
+                NeonHairline()
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "FRETMASTER · NEON STUDIO",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = TextWhite.copy(alpha = 0.55f),
+                            letterSpacing = 1.2.sp,
+                        ),
+                    )
+                    Text(
+                        text = "V1.0",
+                        style = MaterialTheme.typography.labelSmall.copy(color = NeonCyan.copy(alpha = 0.7f)),
                     )
                 }
+                Spacer(Modifier.height(26.dp))
             }
-
-            Spacer(Modifier.height(22.dp))
-            NeonHairline()
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "FRETMASTER · NEON STUDIO",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = TextWhite.copy(alpha = 0.55f),
-                        letterSpacing = 1.2.sp,
-                    ),
-                )
-                Text(
-                    text = "V1.0",
-                    style = MaterialTheme.typography.labelSmall.copy(color = NeonCyan.copy(alpha = 0.7f)),
-                )
-            }
-            Spacer(Modifier.height(26.dp))
         }
     }
 
