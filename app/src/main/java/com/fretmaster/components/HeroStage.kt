@@ -87,6 +87,14 @@ private val HeroClouds = listOf(
     HeroCloud(0.95f, 0.65f, 0.44f, 3, 0.20f, 0.085f, 0.048f, 1, 0.30f),
     HeroCloud(1.02f, 0.42f, 0.46f, 0, 0.16f, 0.095f, 0.040f, 2, 0.90f),
     HeroCloud(0.50f, 0.90f, 0.40f, 2, 0.16f, 0.080f, 0.040f, 1, 0.50f),
+    // Mid-size puffs filling the gaps between the big clouds.
+    HeroCloud(0.11f, 0.08f, 0.26f, 1, 0.17f, 0.090f, 0.045f, 1, 0.30f),
+    HeroCloud(0.40f, 0.06f, 0.24f, 2, 0.16f, 0.100f, 0.050f, 2, 0.65f),
+    HeroCloud(0.58f, 0.40f, 0.26f, 0, 0.15f, 0.080f, 0.040f, 1, 0.15f),
+    HeroCloud(0.70f, 0.78f, 0.28f, 3, 0.16f, 0.090f, 0.045f, 2, 0.80f),
+    HeroCloud(0.28f, 0.88f, 0.30f, 6, 0.14f, 0.080f, 0.035f, 1, 0.40f),
+    HeroCloud(0.90f, 0.10f, 0.30f, 0, 0.14f, 0.090f, 0.050f, 2, 0.25f),
+    HeroCloud(0.48f, 0.55f, 0.22f, 1, 0.13f, 0.070f, 0.040f, 1, 0.95f),
 )
 
 private fun buildMotes(count: Int, seed: Int, foreground: Boolean): List<HeroMote> {
@@ -165,7 +173,7 @@ internal fun rememberHeroClouds(): List<HeroCloud> = remember { HeroClouds }
 internal fun rememberHeroMotes(foreground: Boolean): List<HeroMote> {
     return remember(foreground) {
         buildMotes(
-            count = if (foreground) 16 else 48,
+            count = if (foreground) 26 else 88,
             seed = if (foreground) 421 else 117,
             foreground = foreground,
         )
@@ -190,6 +198,7 @@ internal fun DrawScope.drawHeroBackdrop(
     ribbonMeasures: List<PathMeasure>,
     t: Float,
 ) {
+    drawInkVeil()
     drawStageLight(sprites)
     drawBeams(t)
     drawEqFlanks(t)
@@ -207,6 +216,23 @@ internal fun DrawScope.drawHeroForeground(
     drawVignette()
 }
 
+/**
+ * Pushes the page backdrop towards black before any light is added, so the
+ * clouds, ribbons and dust read as objects glowing in a dark room. The top and
+ * bottom edges stay transparent so the stage melts into the page.
+ */
+private fun DrawScope.drawInkVeil() {
+    drawRect(
+        brush = Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.06f to InkBlack.copy(alpha = 0.58f),
+            0.50f to InkBlack.copy(alpha = 0.66f),
+            0.80f to InkBlack.copy(alpha = 0.48f),
+            1.00f to Color.Transparent,
+        ),
+    )
+}
+
 private fun DrawScope.drawStageLight(sprites: HeroSprites) {
     val w = size.width
     val h = size.height
@@ -222,11 +248,11 @@ private fun DrawScope.drawStageLight(sprites: HeroSprites) {
         )
     }
 
-    pool(w * 0.00f, h * 0.50f, w * 0.80f, 5, 0.42f)
-    pool(w * 0.08f, h * 0.78f, w * 0.58f, 6, 0.22f)
-    pool(w * 1.00f, h * 0.36f, w * 0.82f, 3, 0.46f)
-    pool(w * 0.82f, h * 0.14f, w * 0.60f, 2, 0.28f)
-    pool(w * 0.50f, h * 0.42f, w * 0.52f, 1, 0.20f)
+    pool(w * 0.00f, h * 0.50f, w * 0.80f, 5, 0.23f)
+    pool(w * 0.08f, h * 0.78f, w * 0.58f, 6, 0.12f)
+    pool(w * 1.00f, h * 0.36f, w * 0.82f, 3, 0.25f)
+    pool(w * 0.82f, h * 0.14f, w * 0.60f, 2, 0.15f)
+    pool(w * 0.50f, h * 0.42f, w * 0.52f, 1, 0.11f)
 
     // Soft stage-floor spill, squeezed from the same cached glow sprite.
     val floorW = w * 1.10f
@@ -235,7 +261,7 @@ private fun DrawScope.drawStageLight(sprites: HeroSprites) {
         image = sprites.dot(1),
         dstOffset = IntOffset(((w - floorW) / 2f).roundToInt(), (h * 0.58f).roundToInt()),
         dstSize = IntSize(floorW.roundToInt(), floorH.roundToInt()),
-        alpha = 0.24f,
+        alpha = 0.13f,
         blendMode = BlendMode.Screen,
     )
 }
@@ -268,8 +294,8 @@ private fun DrawScope.drawBeams(t: Float) {
                 path = path,
                 brush = Brush.verticalGradient(
                     listOf(
-                        color.copy(alpha = 0.080f),
-                        color.copy(alpha = 0.030f),
+                        color.copy(alpha = 0.050f),
+                        color.copy(alpha = 0.018f),
                         Color.Transparent,
                     ),
                     startY = 0f,
@@ -321,7 +347,7 @@ private fun DrawScope.drawClouds(clouds: List<HeroCloud>, sprites: HeroSprites, 
         val cy = (c.y + sin(angle * 0.83f) * c.driftY) * h
         val radius = c.radius * w
         val pulse = 0.80f + 0.20f * sin(angle + c.phase * 2.1f)
-        val alpha = c.alpha * pulse
+        val alpha = c.alpha * pulse * 1.22f
         val sprite = sprites.dot(c.sprite)
 
         cloudPuff(cx, cy, radius, sprite, alpha)
@@ -476,7 +502,7 @@ private fun DrawScope.drawMotes(motes: List<HeroMote>, sprites: HeroSprites, t: 
         if (edge <= 0.001f) continue
         val x = m.x + sin(t * HERO_TAU * m.sway + m.phase) * (0.008f + 0.030f * m.depth)
         val twinkle = 0.5f + 0.5f * sin(t * HERO_TAU * m.twinkle + m.phase)
-        val alpha = (0.13f + 0.66f * m.depth) * (0.35f + 0.65f * twinkle) * edge
+        val alpha = (0.17f + 0.72f * m.depth) * (0.35f + 0.65f * twinkle) * edge
         val center = Offset(x * w, y * h)
         val d = ((m.size * 4.6f + 1.6f).dp.toPx()).roundToInt()
         drawImage(
@@ -501,22 +527,22 @@ private fun DrawScope.drawVignette() {
     // blends into the scrolling page without a hard seam.
     drawRect(
         brush = Brush.horizontalGradient(
-            0f to InkBlack.copy(alpha = 0.50f),
+            0f to InkBlack.copy(alpha = 0.64f),
             0.17f to Color.Transparent,
             0.83f to Color.Transparent,
-            1f to InkBlack.copy(alpha = 0.50f),
+            1f to InkBlack.copy(alpha = 0.64f),
         ),
     )
     drawRect(
         brush = Brush.verticalGradient(
-            0f to InkBlack.copy(alpha = 0.32f),
+            0f to InkBlack.copy(alpha = 0.42f),
             0.24f to Color.Transparent,
         ),
     )
     drawRect(
         brush = Brush.verticalGradient(
-            0.62f to Color.Transparent,
-            0.84f to DeepBlack.copy(alpha = 0.28f),
+            0.70f to Color.Transparent,
+            0.88f to DeepBlack.copy(alpha = 0.18f),
             1.00f to Color.Transparent,
         ),
     )

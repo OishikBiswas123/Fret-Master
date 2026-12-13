@@ -35,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,6 +95,12 @@ fun NeonGuitarHero(modifier: Modifier = Modifier) {
     val ribbons = rememberHeroRibbons()
     val measures = rememberHeroMeasures()
 
+    // Recomputes only when the spotlight slot flips, so the z-order change is
+    // a handful of compositions per cycle instead of one per frame.
+    val featuredSlot by remember(spotlight) {
+        derivedStateOf { (((spotlight.value * 4f) + 0.2f).toInt() % 4 + 4) % 4 }
+    }
+
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(70)
@@ -118,13 +126,23 @@ fun NeonGuitarHero(modifier: Modifier = Modifier) {
                     scaleY = 0.93f + 0.07f * entrance
                 },
         ) {
-            HeroInstruments.forEachIndexed { index, spec ->
-                HeroInstrument(
-                    spec = spec,
-                    index = index,
-                    ambient = ambient,
-                    spotlight = spotlight,
-                )
+            // Draw back-to-front explicitly; the featured instrument goes last so
+            // a guitar behind can never paint over the body in front of it.
+            val drawOrder = remember(featuredSlot) {
+                HeroInstruments.indices.sortedBy { index ->
+                    if (index == featuredSlot) 100f else HeroInstruments[index].baseZ
+                }
+            }
+            drawOrder.forEach { index ->
+                key(index) {
+                    val spec = HeroInstruments[index]
+                    HeroInstrument(
+                        spec = spec,
+                        index = index,
+                        ambient = ambient,
+                        spotlight = spotlight,
+                    )
+                }
             }
         }
 
@@ -162,6 +180,7 @@ private data class HeroInstrumentSpec(
     val height: Dp,
     val aspect: Float,
     val accent: Color,
+    val baseZ: Float,
     val orbitX: Dp,
     val orbitY: Dp,
     val orbitSpeed: Int,
@@ -179,6 +198,7 @@ private val HeroInstruments = listOf(
         height = 296.dp,
         aspect = 1054f / 1492f,
         accent = NeonCyan,
+        baseZ = 4f,
         orbitX = 116.dp,
         orbitY = 30.dp,
         orbitSpeed = 3,
@@ -194,8 +214,9 @@ private val HeroInstruments = listOf(
         height = 272.dp,
         aspect = 617f / 1492f,
         accent = NeonPink,
+        baseZ = 3f,
         orbitX = 128.dp,
-        orbitY = 34.dp,
+        orbitY = 44.dp,
         orbitSpeed = 4,
         orbitPhase = 3.9f,
         satelliteScale = 0.60f,
@@ -209,8 +230,9 @@ private val HeroInstruments = listOf(
         height = 244.dp,
         aspect = 398f / 1054f,
         accent = NeonViolet,
-        orbitX = 120.dp,
-        orbitY = 32.dp,
+        baseZ = 2f,
+        orbitX = 148.dp,
+        orbitY = 20.dp,
         orbitSpeed = 5,
         orbitPhase = 5.5f,
         satelliteScale = 0.58f,
@@ -224,8 +246,9 @@ private val HeroInstruments = listOf(
         height = 152.dp,
         aspect = 309f / 777f,
         accent = NeonCoral,
-        orbitX = 136.dp,
-        orbitY = 36.dp,
+        baseZ = 1f,
+        orbitX = 152.dp,
+        orbitY = 50.dp,
         orbitSpeed = 6,
         orbitPhase = 0.9f,
         satelliteScale = 0.60f,
@@ -275,8 +298,8 @@ private fun HeroInstrument(
                 translationX = satelliteX + (featuredX - satelliteX) * weight
                 translationY = satelliteY + (featuredY - satelliteY) * weight
 
-                val shimmer = 0.92f + 0.08f * sin(t * HERO_TAU * 8f + index * 1.1f)
-                alpha = (0.34f + 0.62f * weight) * shimmer
+                // Deliberately left fully opaque: any transparency lets the
+                // guitar behind show through the body of the one in front.
             },
     ) {
         Box(
