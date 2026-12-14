@@ -14,6 +14,12 @@ import kotlin.coroutines.coroutineContext
 class AudioRecorder(
     private val sampleRate: Int = 44100,
     private val frameSize: Int = 2048,
+    /**
+     * Tuners want the raw microphone. Processed sources (AGC, noise
+     * suppression, echo cancellation) flatten the sustain and make the needle
+     * freeze. If UNPROCESSED is unavailable we fall back to the usual sources.
+     */
+    private val preferredSource: Int = MediaRecorder.AudioSource.MIC,
 ) {
     private val minBufferSize = AudioRecord.getMinBufferSize(
         sampleRate,
@@ -21,27 +27,21 @@ class AudioRecorder(
         AudioFormat.ENCODING_PCM_16BIT,
     )
 
+    private val sourceCandidates = intArrayOf(
+        preferredSource,
+        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        MediaRecorder.AudioSource.MIC,
+    ).distinct()
+
     fun startRecording(): Flow<ShortArray> = flow {
         if (minBufferSize <= 0) {
             throw IllegalStateException("Audio input is not available on this device")
         }
         val bufferSize = minBufferSize * 2
 
-        val record = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            bufferSize,
-        )
+        val record = openRecorder(bufferSize)
+            ?: throw IllegalStateException("Microphone is busy or unavailable")
 
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            throw IllegalStateException("Microphone is busy or unavailable")
-        }
-
-        // 4096 samples (≈93 ms) is enough to resolve a low bass E at 41 Hz while
-        // still feeling responsive. Scale Finder keeps its shorter window.
         val buffer = ShortArray(frameSize)
 
         try {
@@ -66,4 +66,25 @@ class AudioRecorder(
             record.release()
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun openRecorder(bufferSize: Int): AudioRecord? {
+        for (source in sourceCandidates) {
+            val record = try {
+                AudioRecord(
+                    source,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize,
+                )
+            } catch (_: Exception) {
+                null
+            }
+            if (record != null) {
+                if (record.state == AudioRecord.STATE_INITIALIZED) return record
+                record.release()
+            }
+        }
+        return null
+    }
 }

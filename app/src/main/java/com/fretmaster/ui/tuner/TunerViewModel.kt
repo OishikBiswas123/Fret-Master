@@ -1,27 +1,25 @@
 package com.fretmaster.ui.tuner
 
+import android.media.MediaRecorder
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.AudioRecorder
 import com.fretmaster.audio.PitchDetector
-import com.fretmaster.audio.PitchResult
+import com.fretmaster.audio.ReferenceTonePlayer
 import com.fretmaster.audio.TunerReading
-import com.fretmaster.audio.TunerStatus
-import com.fretmaster.audio.computeTunerReading
-import com.fretmaster.audio.resolveNearestString
+import com.fretmaster.audio.TunerTracker
 import com.fretmaster.audio.resolveStringByName
 import com.fretmaster.data.model.GuitarStringDef
 import com.fretmaster.data.model.TunerInstrument
 import com.fretmaster.data.repository.SettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -42,6 +40,7 @@ data class TunerUiState(
     val instrument: TunerInstrument = TunerInstrument.GUITAR,
     val body: GuitarBody = GuitarBody.ACOUSTIC,
     val tunedStrings: Set<String> = emptySet(),
+    val referencePlaying: String? = null,
 ) {
     val strings: List<GuitarStringDef> get() = instrument.strings
     val activeString: GuitarStringDef?
@@ -60,21 +59,26 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
     /** Live microphone envelope used for the faint waveform in the readout. */
     private val _waveform = MutableStateFlow(FloatArray(0))
     val waveform: StateFlow<FloatArray> = _waveform.asStateFlow()
+    @Volatile
     private var lastEnvelope = FloatArray(0)
 
     private val detector = PitchDetector()
-    private val recorder = AudioRecorder(frameSize = TUNER_WINDOW)
-    private var audioJob: Job? = null
-    private var silentFrames = 0
-    private var lastTargetLabel: String? = null
+    private val tracker = TunerTracker()
+    private val referencePlayer = ReferenceTonePlayer()
+    private val recorder = AudioRecorder(
+        frameSize = CAPTURE_HOP,
+        preferredSource = MediaRecorder.AudioSource.UNPROCESSED,
+    )
 
-    // Median of the last N cents values keeps the needle from jittering.
-    private val centsBuffer = ArrayDeque<Float>(MEDIAN_WINDOW)
+    private var audioJob: Job? = null
+    private var runToken = 0
+    private var referenceJob: Job? = null
+    private var referenceToken = 0
 
     init {
         viewModelScope.launch {
             settingsStore.settings.collect { settings ->
-                centsBuffer.clear()
+                tracker.reset()
                 _state.update { it.copy(a4 = settings.a4) }
             }
         }
@@ -82,99 +86,128 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
 
     fun startTuner() {
         if (_state.value.isListening) return
-        _state.update { it.copy(isListening = true, error = "") }
-        centsBuffer.clear()
-        silentFrames = 0
-        lastTargetLabel = null
+        _state.update { it.copy(isListening = true, error = "", reading = null) }
+        tracker.reset()
         lastEnvelope = FloatArray(0)
         _waveform.value = FloatArray(0)
 
-        audioJob = viewModelScope.launch {
+        val token = ++runToken
+        audioJob = viewModelScope.launch(Dispatchers.Default) {
             try {
-                recorder.startRecording()
-                    .map { buffer ->
-                        val instrument = _state.value.instrument
-                        val minFrequency = if (instrument == TunerInstrument.BASS) BASS_MIN_FREQUENCY else GUITAR_MIN_FREQUENCY
-                        AudioFrame(
-                            pitch = detector.detect(buffer, minFrequency = minFrequency, maxWindow = TUNER_WINDOW),
-                            envelope = envelopeOf(buffer),
-                        )
-                    }
-                    .flowOn(Dispatchers.Default)
-                    .collect { frame ->
-                        _waveform.value = smoothEnvelope(frame.envelope)
+                // One rolling window, analysed every hop. Overlapping analysis
+                // keeps the needle alive while a string rings.
+                val ring = ShortArray(MAX_ANALYSIS_WINDOW)
+                var writeIndex = 0
+                var filled = 0
+                var sinceAnalysis = 0
+                var referenceWasPlaying = false
 
-                        val result = frame.pitch
-                        if (result == null) {
-                            // Drop a stale note after roughly a second of silence so the
-                            // display does not freeze on the last pluck.
-                            silentFrames++
-                            if (silentFrames == SILENT_FRAMES_BEFORE_CLEAR) {
-                                _state.update { it.copy(reading = null) }
-                            }
-                            return@collect
-                        }
+                recorder.startRecording().collect { block ->
+                    _waveform.value = smoothEnvelope(envelopeOf(block))
 
-                        silentFrames = 0
-                        val stateVal = _state.value
-                        val a4 = stateVal.a4
-                        val strings = stateVal.strings
-                        val targetString = when (stateVal.mode) {
-                            TunerMode.AUTO -> resolveNearestString(result.frequency, strings, a4)
-                            TunerMode.MANUAL ->
-                                (stateVal.selectedString ?: resolveNearestString(result.frequency, strings, a4))
-                                    .takeIf { it in strings }
-                                    ?: resolveNearestString(result.frequency, strings, a4)
+                    val stateVal = _state.value
+                    if (stateVal.referencePlaying != null) {
+                        // Do not let the phone's own reference tone be "heard"
+                        // as a tuned string. Drop the buffer and restart clean.
+                        referenceWasPlaying = true
+                        filled = 0
+                        writeIndex = 0
+                        sinceAnalysis = 0
+                        return@collect
+                    }
+                    if (referenceWasPlaying) {
+                        referenceWasPlaying = false
+                        filled = 0
+                        writeIndex = 0
+                        sinceAnalysis = 0
+                    }
+
+                    for (sample in block) {
+                        ring[writeIndex] = sample
+                        writeIndex = (writeIndex + 1) % ring.size
+                        if (filled < ring.size) filled++
+                    }
+                    sinceAnalysis += block.size
+
+                    val isBass = stateVal.instrument == TunerInstrument.BASS
+                    val windowSize = if (isBass) BASS_ANALYSIS_WINDOW else TUNER_ANALYSIS_WINDOW
+                    val hop = if (isBass) BASS_HOP else TUNER_HOP
+                    if (filled < windowSize || sinceAnalysis < hop) return@collect
+                    sinceAnalysis = 0
+
+                    val window = readWindow(ring, writeIndex, windowSize)
+                    val (minFrequency, maxFrequency) = frequencyRange(stateVal.instrument)
+                    val pitch = detector.detect(
+                        audioBuffer = window,
+                        minFrequency = minFrequency,
+                        maxWindow = windowSize,
+                        maxFrequency = maxFrequency,
+                    )
+                    if (pitch == null) {
+                        if (tracker.onSilence()) {
+                            _state.update { it.copy(reading = null) }
                         }
-                        val rawCents = PitchDetector.centsOff(result.frequency, targetString.midi, a4)
-                        if (lastTargetLabel != targetString.label) {
-                            centsBuffer.clear()
-                            lastTargetLabel = targetString.label
+                        return@collect
+                    }
+
+                    val manualTarget = if (stateVal.mode == TunerMode.MANUAL) stateVal.selectedString else null
+                    val reading = tracker.onPitch(
+                        frequency = pitch.frequency,
+                        strings = stateVal.strings,
+                        a4 = stateVal.a4,
+                        manualTarget = manualTarget,
+                    )
+                    if (reading == null) {
+                        if (tracker.onSilence()) {
+                            _state.update { it.copy(reading = null) }
                         }
-                        centsBuffer.addLast(rawCents)
-                        if (centsBuffer.size > MEDIAN_WINDOW) centsBuffer.removeFirst()
-                        val reading = computeTunerReading(
-                            frequency = result.frequency,
-                            targetString = targetString,
-                            centsOverride = median(centsBuffer),
-                            a4 = a4,
-                            strings = strings,
-                        )
-                        _state.update { current ->
-                            val tuned = if (reading.status == TunerStatus.IN_TUNE && reading.targetString != null) {
-                                current.tunedStrings + reading.targetString.label
-                            } else {
-                                current.tunedStrings
-                            }
-                            current.copy(reading = reading, tunedStrings = tuned)
+                        return@collect
+                    }
+
+                    _state.update { current ->
+                        if (current.referencePlaying != null) {
+                            current
+                        } else {
+                            current.copy(
+                                reading = reading,
+                                tunedStrings = tracker.tunedStrings(),
+                            )
                         }
                     }
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                }
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = "Could not read the microphone: ${e.message}", isListening = false) }
+                _state.update {
+                    it.copy(error = "Could not read the microphone: ${e.message}", isListening = false)
+                }
             } finally {
-                centsBuffer.clear()
+                if (token == runToken) tracker.reset()
             }
         }
     }
 
     fun stopTuner() {
+        runToken++
         audioJob?.cancel()
         audioJob = null
+        stopReference()
         lastEnvelope = FloatArray(0)
         _waveform.value = FloatArray(0)
         _state.update { it.copy(isListening = false, reading = null) }
     }
 
     fun setMode(mode: TunerMode) {
-        centsBuffer.clear()
+        if (_state.value.mode == mode) return
+        stopReference()
+        tracker.reset()
         _state.update { it.copy(mode = mode, reading = null) }
     }
 
     fun setInstrument(instrument: TunerInstrument) {
         if (_state.value.instrument == instrument) return
-        centsBuffer.clear()
+        stopReference()
+        tracker.reset()
         _state.update {
             it.copy(
                 instrument = instrument,
@@ -187,19 +220,62 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
 
     fun setBody(body: GuitarBody) {
         if (_state.value.body == body) return
-        centsBuffer.clear()
+        tracker.reset()
         _state.update { it.copy(body = body, reading = null) }
     }
 
     fun selectString(label: String) {
         val strings = _state.value.strings
-        resolveStringByName(label, strings)?.let { s ->
-            centsBuffer.clear()
-            _state.update { it.copy(selectedString = s, reading = null) }
+        resolveStringByName(label, strings)?.let { string ->
+            tracker.reset()
+            _state.update { it.copy(selectedString = string, reading = null) }
+        }
+    }
+
+    /**
+     * Selects a string and plays its tuned reference note so the user can hear
+     * whether the guitar is sharp or flat.
+     */
+    fun playReference(label: String) {
+        val string = resolveStringByName(label, _state.value.strings) ?: return
+        val token = ++referenceToken
+        referenceJob?.cancel()
+        referencePlayer.stop()
+        tracker.reset()
+
+        _state.update {
+            it.copy(
+                mode = TunerMode.MANUAL,
+                selectedString = string,
+                reading = null,
+                referencePlaying = string.label,
+            )
+        }
+
+        referenceJob = viewModelScope.launch {
+            try {
+                val frequency = string.frequency * (_state.value.a4 / 440f)
+                referencePlayer.play(frequency)
+            } finally {
+                if (token == referenceToken) {
+                    _state.update { it.copy(referencePlaying = null) }
+                }
+            }
+        }
+    }
+
+    fun stopReference() {
+        referenceToken++
+        referenceJob?.cancel()
+        referenceJob = null
+        referencePlayer.stop()
+        if (_state.value.referencePlaying != null) {
+            _state.update { it.copy(referencePlaying = null) }
         }
     }
 
     fun resetTunedStrings() {
+        tracker.resetTuned()
         _state.update { it.copy(tunedStrings = emptySet()) }
     }
 
@@ -239,21 +315,30 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
         return smoothed
     }
 
-    private fun median(values: ArrayDeque<Float>): Float {
-        val sorted = values.sorted()
-        return if (sorted.size % 2 == 0) {
-            (sorted[sorted.size / 2] + sorted[sorted.size / 2 - 1]) / 2f
-        } else {
-            sorted[sorted.size / 2]
+    /**
+     * Copies the most recent [size] samples out of the circular buffer in
+     * chronological order.
+     */
+    private fun readWindow(ring: ShortArray, writeIndex: Int, size: Int): ShortArray {
+        val window = ShortArray(size)
+        val start = ((writeIndex - size) % ring.size + ring.size) % ring.size
+        for (index in 0 until size) {
+            window[index] = ring[(start + index) % ring.size]
         }
+        return window
+    }
+
+    private fun frequencyRange(instrument: TunerInstrument): Pair<Float, Float> = when (instrument) {
+        TunerInstrument.GUITAR -> 58f to 400f
+        TunerInstrument.BASS -> 32f to 118f
+        TunerInstrument.UKULELE -> 200f to 520f
     }
 
     override fun onCleared() {
         super.onCleared()
         audioJob?.cancel()
+        stopReference()
     }
-
-    private class AudioFrame(val pitch: PitchResult?, val envelope: FloatArray)
 
     class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -263,11 +348,12 @@ class TunerViewModel(private val settingsStore: SettingsStore) : ViewModel() {
     }
 
     private companion object {
-        const val MEDIAN_WINDOW = 7
-        const val TUNER_WINDOW = 4096
-        const val BASS_MIN_FREQUENCY = 35f
-        const val GUITAR_MIN_FREQUENCY = 60f
-        const val SILENT_FRAMES_BEFORE_CLEAR = 10
+        const val CAPTURE_HOP = 2048
+        const val TUNER_ANALYSIS_WINDOW = 4096
+        const val TUNER_HOP = 2048
+        const val BASS_ANALYSIS_WINDOW = 8192
+        const val BASS_HOP = 4096
+        const val MAX_ANALYSIS_WINDOW = 8192
 
         const val WAVEFORM_BARS = 48
         const val WAVEFORM_GAIN = 4f

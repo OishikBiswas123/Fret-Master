@@ -2,11 +2,13 @@ package com.fretmaster.ui.tuner
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -185,42 +187,47 @@ fun TunerScreen(
                     onSelect = { index -> viewModel.setInstrument(TunerInstrument.entries[index]) },
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.instrument == TunerInstrument.GUITAR) {
-                        BodyTabs(
-                            body = state.body,
-                            accent = accent,
-                            onSelect = viewModel::setBody,
-                            modifier = Modifier.weight(1f),
-                        )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth < 380.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            InstrumentBodySelector(
+                                instrument = state.instrument,
+                                body = state.body,
+                                accent = accent,
+                                onBodySelect = viewModel::setBody,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                ModeChips(
+                                    mode = state.mode,
+                                    accent = accent,
+                                    onSelect = viewModel::setMode,
+                                )
+                            }
+                        }
                     } else {
-                        Text(
-                            text = when (state.instrument) {
-                                TunerInstrument.BASS -> "4-string bass"
-                                TunerInstrument.UKULELE -> "High-G ukulele"
-                                TunerInstrument.GUITAR -> ""
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(color = TextDimGray),
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InstrumentBodySelector(
+                                instrument = state.instrument,
+                                body = state.body,
+                                accent = accent,
+                                onBodySelect = viewModel::setBody,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            ModeChips(
+                                mode = state.mode,
+                                accent = accent,
+                                onSelect = viewModel::setMode,
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    StudioChip(
-                        selected = state.mode == TunerMode.AUTO,
-                        onClick = { viewModel.setMode(TunerMode.AUTO) },
-                        label = "Auto",
-                        accent = accent,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    StudioChip(
-                        selected = state.mode == TunerMode.MANUAL,
-                        onClick = { viewModel.setMode(TunerMode.MANUAL) },
-                        label = "Manual",
-                        accent = accent,
-                    )
                 }
 
                 TunerReadout(
@@ -237,10 +244,7 @@ fun TunerScreen(
                 TunerStage(
                     state = state,
                     accent = accent,
-                    onPegClick = { label ->
-                        viewModel.setMode(TunerMode.MANUAL)
-                        viewModel.selectString(label)
-                    },
+                    onPegClick = viewModel::playReference,
                     onResetProgress = viewModel::resetTunedStrings,
                 )
 
@@ -276,6 +280,57 @@ private fun BodyTabs(
 }
 
 @Composable
+private fun InstrumentBodySelector(
+    instrument: TunerInstrument,
+    body: GuitarBody,
+    accent: Color,
+    onBodySelect: (GuitarBody) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (instrument == TunerInstrument.GUITAR) {
+        BodyTabs(
+            body = body,
+            accent = accent,
+            onSelect = onBodySelect,
+            modifier = modifier,
+        )
+    } else {
+        Text(
+            text = when (instrument) {
+                TunerInstrument.BASS -> "4-string bass"
+                TunerInstrument.UKULELE -> "High-G ukulele"
+                TunerInstrument.GUITAR -> ""
+            },
+            style = MaterialTheme.typography.labelMedium.copy(color = TextDimGray),
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun ModeChips(
+    mode: TunerMode,
+    accent: Color,
+    onSelect: (TunerMode) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StudioChip(
+            selected = mode == TunerMode.AUTO,
+            onClick = { onSelect(TunerMode.AUTO) },
+            label = "Auto",
+            accent = accent,
+        )
+        Spacer(Modifier.width(4.dp))
+        StudioChip(
+            selected = mode == TunerMode.MANUAL,
+            onClick = { onSelect(TunerMode.MANUAL) },
+            label = "Manual",
+            accent = accent,
+        )
+    }
+}
+
+@Composable
 private fun TunerReadout(
     state: TunerUiState,
     accent: Color,
@@ -284,24 +339,33 @@ private fun TunerReadout(
     onEnableMic: () -> Unit,
 ) {
     val reading = state.reading
-    val active = reading != null
-    val inTune = reading?.status == TunerStatus.IN_TUNE
-    val allTuned = state.allTuned
-    val note = state.activeString?.label ?: reading?.noteName ?: "–"
+    val reference = state.referencePlaying
+    val active = reading != null && reference == null
+    val inTune = active && reading?.status == TunerStatus.IN_TUNE
+    val allTuned = state.allTuned && (reading == null || reading.status == TunerStatus.IN_TUNE)
+    val note = reference
+        ?: state.activeString?.label
+        ?: reading?.noteName
+        ?: "–"
     val stringNumber = state.strings.indexOfFirst { it.label == state.activeString?.label } + 1
     val cents = reading?.cents
 
     val statusText = when {
         !permissionGranted -> "Microphone off"
-        allTuned -> "All tuned"
-        reading == null -> ""
-        reading.status == TunerStatus.IN_TUNE -> "In tune"
+        reference != null -> "Playing $reference"
+        reading == null -> when {
+            allTuned -> "All tuned"
+            state.isListening -> "Listening…"
+            else -> ""
+        }
+        reading.status == TunerStatus.IN_TUNE -> if (allTuned) "All tuned" else "In tune"
         reading.status == TunerStatus.LOW -> "Tune up"
         else -> "Tune down"
     }
     val statusColor = when {
         !permissionGranted -> TextDimGray
-        allTuned || inTune -> FretGreen
+        reference != null -> accent
+        inTune || (reading == null && allTuned) -> FretGreen
         reading == null -> TextDimGray
         else -> BrassGold
     }
@@ -326,6 +390,7 @@ private fun TunerReadout(
                         text = note,
                         style = MaterialTheme.typography.displaySmall.copy(
                             color = when {
+                                reference != null -> accent
                                 inTune || allTuned -> FretGreen
                                 !active -> TextDimGray
                                 else -> TextWhite
@@ -389,6 +454,16 @@ private fun TunerReadout(
                 active = active,
                 waveform = waveform,
             )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = "♪ Tap a string to hear the note",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TextDimGray.copy(alpha = 0.85f),
+                ),
+                maxLines = 1,
+            )
         }
     }
 }
@@ -436,7 +511,7 @@ private fun TunerStage(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .fillMaxHeight(0.92f)
+                    .fillMaxHeight(0.86f)
                     .fillMaxWidth(0.70f),
             )
 
@@ -779,7 +854,10 @@ private fun TuneNeedle(
 ) {
     val normalized by animateFloatAsState(
         targetValue = (cents / 50f).coerceIn(-1f, 1f),
-        animationSpec = tween(110),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 4000f,
+        ),
         label = "pitchNeedle",
     )
     val inTune = active && kotlin.math.abs(cents) <= 3f
@@ -794,7 +872,7 @@ private fun TuneNeedle(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("FLAT", style = MaterialTheme.typography.labelSmall.copy(color = TextDimGray, fontWeight = FontWeight.Bold))
             Text(
-                text = if (inTune) "IN TUNE" else "CENTS",
+                text = if (inTune) "✓ IN TUNE" else "CENTS",
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = if (inTune) FretGreen else TextDimGray,
                     fontWeight = FontWeight.Bold,
@@ -850,10 +928,17 @@ private fun TuneNeedle(
                 cornerRadius = CornerRadius(trackHeight / 2f),
             )
 
-            // In-tune zone.
-            val zoneHalf = trackWidth * 0.075f
+            // ±10 cents "close" zone, then the ±3 cents green zone.
+            val closeHalf = trackWidth * (10f / 100f)
             drawRoundRect(
-                color = FretGreen.copy(alpha = if (active) 0.30f else 0.12f),
+                color = BrassGold.copy(alpha = if (active) 0.16f else 0.06f),
+                topLeft = Offset(centerX - closeHalf, centerY - trackHeight / 2f),
+                size = Size(closeHalf * 2f, trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f),
+            )
+            val zoneHalf = trackWidth * (3f / 100f)
+            drawRoundRect(
+                color = FretGreen.copy(alpha = if (active) 0.34f else 0.12f),
                 topLeft = Offset(centerX - zoneHalf, centerY - trackHeight / 2f),
                 size = Size(zoneHalf * 2f, trackHeight),
                 cornerRadius = CornerRadius(trackHeight / 2f),
@@ -891,6 +976,22 @@ private fun TuneNeedle(
             )
             drawCircle(color = needleColor, radius = 8.dp.toPx(), center = Offset(nx, centerY))
             drawCircle(color = Color(0xFF0B0F14), radius = 3.dp.toPx(), center = Offset(nx, centerY))
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            listOf("−50", "−25", "0", "+25", "+50").forEach { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = TextDimGray.copy(alpha = 0.75f),
+                    ),
+                )
+            }
         }
     }
 }
