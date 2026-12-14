@@ -83,6 +83,9 @@ fun LearnerScreen(
     ),
 ) {
     val state by viewModel.state.collectAsState()
+    val app = LocalContext.current.applicationContext as FretMasterApp
+    val settings by app.settingsStore.settings.collectAsState()
+    val leftHanded = settings.leftHanded
     val backAction = {
         if (state.viewMode == LearnerViewMode.PRACTICE) viewModel.backToBrowse() else onBack()
     }
@@ -103,6 +106,7 @@ fun LearnerScreen(
                 onSelectCategory = viewModel::selectCategory,
                 onSelectChord = viewModel::selectChord,
                 onToggleFavourite = viewModel::toggleFavourite,
+                leftHanded = leftHanded,
                 modifier = Modifier.padding(padding),
             )
             LearnerViewMode.PRACTICE -> PracticeContent(
@@ -115,6 +119,7 @@ fun LearnerScreen(
                 onNext = viewModel::nextChord,
                 onPrevious = viewModel::previousChord,
                 onToggleFavourite = { viewModel.currentChord?.let { viewModel.toggleFavourite(it.name) } },
+                leftHanded = leftHanded,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -132,6 +137,7 @@ private fun BrowseContent(
     onSelectCategory: (String) -> Unit,
     onSelectChord: (Int) -> Unit,
     onToggleFavourite: (String) -> Unit,
+    leftHanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var showCategories by remember { mutableStateOf(false) }
@@ -248,6 +254,7 @@ private fun BrowseContent(
                         ChordCard(
                             chord = chord,
                             isFavourite = state.isFavourite(chord.name),
+                            leftHanded = leftHanded,
                             onClick = { onSelectChord(index) },
                             onToggleFavourite = { onToggleFavourite(chord.name) },
                         )
@@ -306,6 +313,7 @@ private fun ChordCard(
     isFavourite: Boolean,
     onClick: () -> Unit,
     onToggleFavourite: () -> Unit,
+    leftHanded: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -317,7 +325,11 @@ private fun ChordCard(
         Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
                 Surface(shape = StudioSmallShape, color = RaisedSurface.copy(alpha = 0.72f), border = BorderStroke(1.dp, StrokeSubtle)) {
-                    ChordDiagram(chord = chord, modifier = Modifier.padding(8.dp).width(132.dp).height(150.dp))
+                    ChordDiagram(
+                        chord = chord,
+                        leftHanded = leftHanded,
+                        modifier = Modifier.padding(8.dp).width(132.dp).height(150.dp),
+                    )
                 }
                 IconButton(
                     onClick = onToggleFavourite,
@@ -355,6 +367,7 @@ private fun PracticeContent(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onToggleFavourite: () -> Unit,
+    leftHanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -393,7 +406,11 @@ private fun PracticeContent(
                     border = BorderStroke(1.dp, StrokeSubtle),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
-                    ChordDiagram(chord = c, modifier = Modifier.padding(14.dp).width(230.dp).height(250.dp))
+                    ChordDiagram(
+                        chord = c,
+                        leftHanded = leftHanded,
+                        modifier = Modifier.padding(14.dp).width(230.dp).height(250.dp),
+                    )
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(

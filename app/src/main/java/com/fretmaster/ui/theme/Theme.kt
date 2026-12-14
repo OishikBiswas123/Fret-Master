@@ -5,8 +5,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+
+/** True while Stage mode is on: pure black backgrounds, no ambient animation. */
+val LocalStageMode = staticCompositionLocalOf { false }
 
 private val ColorOnAccent = Color(0xFF04060D)
 
@@ -35,11 +40,25 @@ private val FretMasterShapes = Shapes(
 )
 
 @Composable
-fun FretMasterTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = FretMasterColorScheme,
-        typography = Typography,
-        shapes = FretMasterShapes,
-        content = content,
-    )
+fun FretMasterTheme(
+    stageMode: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val scheme = if (stageMode) {
+        FretMasterColorScheme.copy(
+            background = Color.Black,
+            surface = Color(0xFF05060A),
+            surfaceVariant = Color(0xFF07080D),
+        )
+    } else {
+        FretMasterColorScheme
+    }
+    CompositionLocalProvider(LocalStageMode provides stageMode) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = Typography,
+            shapes = FretMasterShapes,
+            content = content,
+        )
+    }
 }

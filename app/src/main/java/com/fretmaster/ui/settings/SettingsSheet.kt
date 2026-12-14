@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
@@ -22,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,6 +59,8 @@ import kotlin.math.roundToInt
 fun SettingsSheet(
     settings: AppSettings,
     onA4Change: (Float) -> Unit,
+    onLeftHandedChange: (Boolean) -> Unit,
+    onStageModeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState()
@@ -80,7 +86,11 @@ fun SettingsSheet(
             )
         },
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -196,6 +206,45 @@ fun SettingsSheet(
                 }
             }
 
+            Spacer(Modifier.height(14.dp))
+
+            NeonCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = StudioSmallShape,
+                borderColors = listOf(NeonViolet.copy(alpha = 0.55f), NeonPink.copy(alpha = 0.30f), StrokeSubtle.copy(alpha = 0.55f)),
+                fill = Brush.verticalGradient(
+                    listOf(InkBlack, CardSurface.copy(alpha = 0.98f)),
+                ),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Play style",
+                        style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Make FretMaster fit how you actually hold the guitar.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    SettingToggleRow(
+                        title = "Left-handed mode",
+                        detail = "Mirror chord diagrams for a left-handed guitar.",
+                        checked = settings.leftHanded,
+                        accent = NeonViolet,
+                        onCheckedChange = onLeftHandedChange,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SettingToggleRow(
+                        title = "Stage mode",
+                        detail = "Pure black, bright text, screen stays awake.",
+                        checked = settings.stageMode,
+                        accent = NeonPink,
+                        onCheckedChange = onStageModeChange,
+                    )
+                }
+            }
+
             Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -212,5 +261,43 @@ fun SettingsSheet(
             }
             Spacer(Modifier.height(28.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingToggleRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    accent: androidx.compose.ui.graphics.Color,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(color = TextWhite, fontWeight = FontWeight.SemiBold),
+            )
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = InkBlack,
+                checkedTrackColor = accent,
+                checkedBorderColor = accent,
+                uncheckedThumbColor = TextGray,
+                uncheckedTrackColor = RaisedSurface,
+                uncheckedBorderColor = StrokeSubtle,
+            ),
+        )
     }
 }

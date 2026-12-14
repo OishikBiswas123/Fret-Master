@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
+import com.fretmaster.ui.theme.LocalStageMode
 import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.RaisedSurface
 import com.fretmaster.ui.theme.StrokeSubtle
@@ -67,12 +68,15 @@ fun StudioScreen(
     snackbarHostState: SnackbarHostState? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val stageMode = LocalStageMode.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DeepBlack),
+            .background(if (stageMode) Color.Black else DeepBlack),
     ) {
-        AnimatedBackground(Modifier.fillMaxSize())
+        if (!stageMode) {
+            AnimatedBackground(Modifier.fillMaxSize())
+        }
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = {

@@ -37,7 +37,17 @@ data class AppSettings(
     /** Instrument whose chord library was last open in Chord Lessons. */
     val chordInstrument: ChordInstrument = ChordInstrument.GUITAR,
     val metronome: MetronomeSettings = MetronomeSettings(),
-)
+    /** Mirrors every chord diagram and fretboard for left-handed players. */
+    val leftHanded: Boolean = false,
+    /** Pure black, high-contrast mode that keeps the screen awake. */
+    val stageMode: Boolean = false,
+    /** Comfortable vocal range from the Scale Finder, used to suggest capo/shape keys. */
+    val vocalLowMidi: Int? = null,
+    val vocalHighMidi: Int? = null,
+) {
+    val hasVocalRange: Boolean
+        get() = vocalLowMidi != null && vocalHighMidi != null && vocalHighMidi > vocalLowMidi
+}
 
 /** App-wide preferences backed by SharedPreferences and exposed as a hot StateFlow. */
 class SettingsStore(context: Context) {
@@ -49,6 +59,10 @@ class SettingsStore(context: Context) {
             a4 = prefs.getFloat(KEY_A4, 440f).coerceIn(MIN_A4, MAX_A4),
             chordInstrument = readEnum(KEY_CHORD_INSTRUMENT, ChordInstrument.GUITAR),
             metronome = readMetronome(),
+            leftHanded = prefs.getBoolean(KEY_LEFT_HANDED, false),
+            stageMode = prefs.getBoolean(KEY_STAGE_MODE, false),
+            vocalLowMidi = prefs.getInt(KEY_VOCAL_LOW, -1).takeIf { it >= 0 },
+            vocalHighMidi = prefs.getInt(KEY_VOCAL_HIGH, -1).takeIf { it >= 0 },
         )
     )
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -62,6 +76,31 @@ class SettingsStore(context: Context) {
     fun setChordInstrument(instrument: ChordInstrument) {
         prefs.edit().putString(KEY_CHORD_INSTRUMENT, instrument.name).apply()
         _settings.update { it.copy(chordInstrument = instrument) }
+    }
+
+    fun setLeftHanded(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LEFT_HANDED, enabled).apply()
+        _settings.update { it.copy(leftHanded = enabled) }
+    }
+
+    fun setStageMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_STAGE_MODE, enabled).apply()
+        _settings.update { it.copy(stageMode = enabled) }
+    }
+
+    fun setVocalRange(lowMidi: Int, highMidi: Int) {
+        val low = lowMidi.coerceIn(24, 96)
+        val high = highMidi.coerceIn(low + 1, 108)
+        prefs.edit()
+            .putInt(KEY_VOCAL_LOW, low)
+            .putInt(KEY_VOCAL_HIGH, high)
+            .apply()
+        _settings.update { it.copy(vocalLowMidi = low, vocalHighMidi = high) }
+    }
+
+    fun clearVocalRange() {
+        prefs.edit().remove(KEY_VOCAL_LOW).remove(KEY_VOCAL_HIGH).apply()
+        _settings.update { it.copy(vocalLowMidi = null, vocalHighMidi = null) }
     }
 
     fun setMetronome(value: MetronomeSettings) {
@@ -105,5 +144,9 @@ class SettingsStore(context: Context) {
         private const val KEY_METRONOME_ACCENT_VOLUME = "metronome_accent_volume"
         private const val KEY_METRONOME_REGULAR_VOLUME = "metronome_regular_volume"
         private const val KEY_METRONOME_HAPTIC = "metronome_haptic"
+        private const val KEY_LEFT_HANDED = "left_handed"
+        private const val KEY_STAGE_MODE = "stage_mode"
+        private const val KEY_VOCAL_LOW = "vocal_low_midi"
+        private const val KEY_VOCAL_HIGH = "vocal_high_midi"
     }
 }

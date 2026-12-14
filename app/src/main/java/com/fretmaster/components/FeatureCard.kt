@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.fretmaster.ui.theme.ElectricBlue
 import com.fretmaster.ui.theme.NeonCoral
 import com.fretmaster.ui.theme.NeonCyan
+import com.fretmaster.ui.theme.NeonMint
 import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.StrokeSubtle
@@ -65,6 +67,7 @@ val features = listOf(
     FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
     FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
     FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, NeonPink, "learner"),
+    FeatureItem("Circle of Fifths", "Explore key signatures, diatonic chords, progressions, and smart capo positions.", Icons.Default.Explore, NeonMint, "circle_of_fifths"),
     FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
 )
 
@@ -189,7 +192,10 @@ fun FeatureCard(
 }
 
 @Composable
-fun FeatureSectionHeader(modifier: Modifier = Modifier) {
+fun FeatureSectionHeader(
+    modifier: Modifier = Modifier,
+    count: Int = features.size,
+) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +224,7 @@ fun FeatureSectionHeader(modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                text = "05",
+                text = count.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
             )
         }

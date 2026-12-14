@@ -3,16 +3,22 @@ package com.fretmaster
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fretmaster.ui.circle.CircleOfFifthsScreen
 import com.fretmaster.ui.home.HomeScreen
 import com.fretmaster.ui.learner.LearnerScreen
 import com.fretmaster.ui.metronome.MetronomeScreen
@@ -29,9 +35,27 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            FretMasterTheme {
+            val app = application as FretMasterApp
+            val settings by app.settingsStore.settings.collectAsState()
+            FretMasterTheme(stageMode = settings.stageMode) {
+                KeepScreenOnIf(enabled = settings.stageMode, window = window)
                 FretMasterNavHost()
             }
+        }
+    }
+}
+
+/** Stage mode holds the screen awake so it never dims mid-song. */
+@Composable
+private fun KeepScreenOnIf(enabled: Boolean, window: Window) {
+    DisposableEffect(enabled, window) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 }
@@ -75,6 +99,15 @@ fun FretMasterNavHost() {
         }
         composable("learner") {
             LearnerScreen(onBack = { navController.popBackStack() })
+        }
+        composable("circle_of_fifths") {
+            CircleOfFifthsScreen(
+                onBack = { navController.popBackStack() },
+                onApplyKey = { key ->
+                    navController.navigate("transposer?key=${Uri.encode(key)}")
+                },
+                onOpenScaleFinder = { navController.navigate("scale_finder") },
+            )
         }
         composable("metronome") {
             MetronomeScreen(onBack = { navController.popBackStack() })

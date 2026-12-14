@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fretmaster.FretMasterApp
 import com.fretmaster.components.PermissionRationaleDialog
 import com.fretmaster.components.StudioHeroPanel
 import com.fretmaster.components.StudioPanel
@@ -69,7 +71,11 @@ import kotlinx.coroutines.flow.StateFlow
 fun ScaleFinderScreen(
     onBack: () -> Unit,
     onNavigateToTransposer: (String) -> Unit = {},
-    viewModel: ScaleFinderViewModel = viewModel(),
+    viewModel: ScaleFinderViewModel = viewModel(
+        factory = ScaleFinderViewModel.Factory(
+            LocalContext.current.applicationContext as FretMasterApp,
+        ),
+    ),
 ) {
     val state by viewModel.state.collectAsState()
     val micPermission = rememberMicPermission()

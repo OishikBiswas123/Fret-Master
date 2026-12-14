@@ -57,6 +57,7 @@ import com.fretmaster.ui.settings.SettingsSheet
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
 import com.fretmaster.ui.theme.ElectricBlue
+import com.fretmaster.ui.theme.LocalStageMode
 import com.fretmaster.ui.theme.NeonCyan
 import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.NeonViolet
@@ -70,13 +71,16 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
     val app = LocalContext.current.applicationContext as FretMasterApp
     val settings by app.settingsStore.settings.collectAsState()
     var showSettings by remember { mutableStateOf(false) }
+    val stageMode = LocalStageMode.current
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepBlack),
+            .background(if (stageMode) Color.Black else DeepBlack),
     ) {
-        AnimatedBackground(modifier = Modifier.fillMaxSize())
+        if (!stageMode) {
+            AnimatedBackground(modifier = Modifier.fillMaxSize())
+        }
 
         Column(
             modifier = Modifier
@@ -135,7 +139,7 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 FeatureSectionHeader()
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Five stage-ready tools for a focused session.",
+                    text = "${features.size} stage-ready tools for a focused session.",
                     style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
                 )
 
@@ -180,6 +184,8 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
         SettingsSheet(
             settings = settings,
             onA4Change = app.settingsStore::setA4,
+            onLeftHandedChange = app.settingsStore::setLeftHanded,
+            onStageModeChange = app.settingsStore::setStageMode,
             onDismiss = { showSettings = false },
         )
     }

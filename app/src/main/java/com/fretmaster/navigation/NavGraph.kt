@@ -6,4 +6,5 @@ sealed class Screen(val route: String) {
     data object Tuner : Screen("tuner")
     data object ScaleFinder : Screen("scale_finder")
     data object Learner : Screen("learner")
+    data object CircleOfFifths : Screen("circle_of_fifths")
 }

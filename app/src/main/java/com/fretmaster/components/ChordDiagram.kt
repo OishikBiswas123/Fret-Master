@@ -28,7 +28,11 @@ private val MarkerColor = Color(0xFF8E9BC2)
  * fret (all barre chords) render inside the frame instead of off-canvas.
  */
 @Composable
-fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 180.dp)) {
+fun ChordDiagram(
+    chord: ChordShape,
+    modifier: Modifier = Modifier.size(160.dp, 180.dp),
+    leftHanded: Boolean = false,
+) {
     val description = "${chord.name} chord diagram"
     Canvas(
         modifier = modifier.semantics { contentDescription = description },
@@ -40,6 +44,9 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
         val topMargin = fretSpacing * 1.4f
         val stringStartX = stringSpacing
         val stringEndX = stringSpacing * stringCount
+        // Mirror string positions for left-handed players. Text stays upright.
+        fun xFor(index: Int): Float =
+            if (leftHanded) size.width - stringSpacing * (index + 1) else stringSpacing * (index + 1)
         val fretTop = topMargin
         val fretBottom = topMargin + fretCount * fretSpacing
 
@@ -92,13 +99,15 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
 
         barreRange?.let { range ->
             val y = topMargin + (minFret - baseFret) * fretSpacing + fretSpacing * 0.5f
-            val startX = stringSpacing * (range.first + 1)
-            val endX = stringSpacing * (range.last + 1)
+            val x1 = xFor(range.first)
+            val x2 = xFor(range.last)
+            val leftX = minOf(x1, x2)
+            val width = kotlin.math.abs(x2 - x1)
             val radius = fretSpacing * 0.36f
             drawRoundRect(
                 color = BarreColor,
-                topLeft = Offset(startX, y - radius),
-                size = Size(endX - startX, radius * 2),
+                topLeft = Offset(leftX, y - radius),
+                size = Size(width, radius * 2),
                 cornerRadius = CornerRadius(radius, radius),
             )
         }
@@ -106,7 +115,7 @@ fun ChordDiagram(chord: ChordShape, modifier: Modifier = Modifier.size(160.dp, 1
         // Open / muted markers and finger dots.
         for (string in 0 until stringCount) {
             val fret = chord.frets.getOrElse(string) { -1 }
-            val x = stringSpacing * (string + 1)
+            val x = xFor(string)
             val yOpen = topMargin - fretSpacing * 0.55f
             when {
                 fret == -1 -> {

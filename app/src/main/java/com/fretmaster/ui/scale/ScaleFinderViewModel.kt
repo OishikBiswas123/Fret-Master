@@ -1,13 +1,16 @@
 package com.fretmaster.ui.scale
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.fretmaster.FretMasterApp
 import com.fretmaster.audio.AudioRecorder
 import com.fretmaster.audio.PitchDetector
 import com.fretmaster.audio.PitchResult
 import com.fretmaster.audio.VoiceRangeTracker
 import com.fretmaster.data.model.VoiceType
 import com.fretmaster.data.model.classifyVoiceType
+import com.fretmaster.data.repository.SettingsStore
 import com.fretmaster.music.midiToNoteName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +50,9 @@ data class ScaleFinderState(
     val error: String = "",
 )
 
-class ScaleFinderViewModel : ViewModel() {
+class ScaleFinderViewModel(
+    private val settingsStore: SettingsStore,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ScaleFinderState())
     val state: StateFlow<ScaleFinderState> = _state.asStateFlow()
@@ -176,6 +181,10 @@ class ScaleFinderViewModel : ViewModel() {
                 error = "",
             )
         }
+        // The Circle of Fifths uses this range to suggest capo/key combinations.
+        if (comfortableHigh > comfortableLow) {
+            settingsStore.setVocalRange(comfortableLow, comfortableHigh)
+        }
     }
 
     fun cancelScan() {
@@ -258,6 +267,13 @@ class ScaleFinderViewModel : ViewModel() {
     }
 
     private class AudioFrame(val pitch: PitchResult?, val envelope: FloatArray)
+
+    class Factory(private val app: FretMasterApp) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ScaleFinderViewModel(settingsStore = app.settingsStore) as T
+        }
+    }
 
     private companion object {
         const val MIN_MIDI = 24
