@@ -192,7 +192,7 @@ fun EarTrainingScreen(
                         title = "Which interval do you hear?",
                         hint = "The two notes play one after the other.",
                         choices = EAR_INTERVALS.map { it.label },
-                        columns = 5,
+                        columns = 4,
                         answer = state.question.interval?.label,
                         chosen = state.chosen,
                         answered = answered,
