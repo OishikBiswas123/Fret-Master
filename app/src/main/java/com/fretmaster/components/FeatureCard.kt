@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -79,6 +80,8 @@ val featureGroups = listOf(
         features = listOf(
             FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
             FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
+            FeatureItem("Drum Machine", "Build a groove from six synthesized voices and ten starting feels.", Icons.Default.GraphicEq, NeonPink, "drum_machine"),
+            FeatureItem("Riff Recorder", "Capture an idea in one tap, then hear it back and keep the good ones.", Icons.Default.Mic, ElectricBlue, "riff_recorder"),
             FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
         ),
     ),

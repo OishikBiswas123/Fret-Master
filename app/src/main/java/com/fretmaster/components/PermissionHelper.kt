@@ -93,9 +93,9 @@ fun PermissionRationaleDialog(
         text = {
             Text(
                 if (permanentlyDenied) {
-                    "Microphone access is blocked in your device settings. Open settings, allow the Microphone permission, then come back to the tuner."
+                    "Microphone access is blocked in your device settings. Open settings, allow the Microphone permission, then come back."
                 } else {
-                    "FretMaster needs microphone access for the tuner and the voice range finder. Audio is analysed live and is never stored."
+                    "FretMaster needs microphone access for the tuner, voice range finder, and riff recorder. Tuner audio is analysed live and never stored; riffs are saved only when you record them."
                 }
             )
         },
