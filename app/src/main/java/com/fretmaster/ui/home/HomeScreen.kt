@@ -50,6 +50,7 @@ import com.fretmaster.components.FeatureSectionHeader
 import com.fretmaster.components.NeonCard
 import com.fretmaster.components.NeonGuitarHero
 import com.fretmaster.components.NeonHairline
+import com.fretmaster.components.featureGroups
 import com.fretmaster.components.features
 import com.fretmaster.data.repository.DraftStore
 import com.fretmaster.data.repository.TransposerDraft
@@ -136,22 +137,36 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                     Spacer(Modifier.height(22.dp))
                 }
 
-                FeatureSectionHeader()
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "${features.size} stage-ready tools for a focused session.",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = TextGray),
+                    text = "${features.size} stage-ready tools",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = TextWhite,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Practice, learn, and move songs into your key.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
                 )
 
-                Spacer(Modifier.height(14.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    features.forEachIndexed { index, feature ->
-                        FeatureCard(
-                            feature = feature,
-                            onClick = { onNavigate(feature.route) },
-                            index = index,
-                        )
+                featureGroups.forEach { group ->
+                    Spacer(Modifier.height(18.dp))
+                    FeatureSectionHeader(title = group.title, count = group.features.size)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = group.caption,
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        group.features.forEachIndexed { index, feature ->
+                            FeatureCard(
+                                feature = feature,
+                                onClick = { onNavigate(feature.route) },
+                                index = index,
+                            )
+                        }
                     }
                 }
 

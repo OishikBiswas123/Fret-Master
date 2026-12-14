@@ -19,6 +19,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fretmaster.ui.circle.CircleOfFifthsScreen
+import com.fretmaster.ui.fretboard.EarTrainingScreen
+import com.fretmaster.ui.fretboard.FretboardMapScreen
+import com.fretmaster.ui.fretboard.ReverseChordFinderScreen
 import com.fretmaster.ui.home.HomeScreen
 import com.fretmaster.ui.learner.LearnerScreen
 import com.fretmaster.ui.metronome.MetronomeScreen
@@ -111,6 +114,15 @@ fun FretMasterNavHost() {
         }
         composable("metronome") {
             MetronomeScreen(onBack = { navController.popBackStack() })
+        }
+        composable("fretboard_map") {
+            FretboardMapScreen(onBack = { navController.popBackStack() })
+        }
+        composable("chord_finder") {
+            ReverseChordFinderScreen(onBack = { navController.popBackStack() })
+        }
+        composable("ear_training") {
+            EarTrainingScreen(onBack = { navController.popBackStack() })
         }
     }
 }

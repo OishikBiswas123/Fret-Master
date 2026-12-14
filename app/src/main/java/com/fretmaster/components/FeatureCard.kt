@@ -23,8 +23,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -62,14 +65,45 @@ data class FeatureItem(
     val route: String,
 )
 
-val features = listOf(
-    FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, ElectricBlue, "transposer"),
-    FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
-    FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
-    FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, NeonPink, "learner"),
-    FeatureItem("Circle of Fifths", "Explore key signatures, diatonic chords, progressions, and smart capo positions.", Icons.Default.Explore, NeonMint, "circle_of_fifths"),
-    FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
+/** A home-screen section. Keeping tools grouped stops the list becoming a pile. */
+data class FeatureGroup(
+    val title: String,
+    val caption: String,
+    val features: List<FeatureItem>,
 )
+
+val featureGroups = listOf(
+    FeatureGroup(
+        title = "Practice",
+        caption = "Stay in tune and in time.",
+        features = listOf(
+            FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
+            FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
+            FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
+        ),
+    ),
+    FeatureGroup(
+        title = "Learn",
+        caption = "See the neck, name the shape, train the ear.",
+        features = listOf(
+            FeatureItem("Fretboard Map", "See any scale across the neck with roots, formulas, and playable notes.", Icons.Default.GridOn, NeonMint, "fretboard_map"),
+            FeatureItem("Reverse Chord Finder", "Tap frets to build a shape and let FretMaster name it.", Icons.Default.Search, NeonPink, "chord_finder"),
+            FeatureItem("Ear Training", "Ten-question rounds for notes, intervals, and chord quality.", Icons.Default.Hearing, NeonCyan, "ear_training"),
+            FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, NeonPink, "learner"),
+            FeatureItem("Circle of Fifths", "Explore key signatures, diatonic chords, progressions, and smart capo positions.", Icons.Default.Explore, NeonMint, "circle_of_fifths"),
+        ),
+    ),
+    FeatureGroup(
+        title = "Songs",
+        caption = "Move charts into a key that fits your voice.",
+        features = listOf(
+            FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, ElectricBlue, "transposer"),
+        ),
+    ),
+)
+
+/** Flat list kept for the home-screen total and any screen that needs every tool. */
+val features = featureGroups.flatMap { it.features }
 
 @Composable
 fun FeatureCard(
@@ -195,6 +229,7 @@ fun FeatureCard(
 fun FeatureSectionHeader(
     modifier: Modifier = Modifier,
     count: Int = features.size,
+    title: String = "Practice tools",
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -211,7 +246,7 @@ fun FeatureSectionHeader(
         )
         Spacer(Modifier.width(10.dp))
         Text(
-            text = "Practice tools",
+            text = title,
             style = MaterialTheme.typography.titleMedium.copy(color = TextWhite, fontWeight = FontWeight.Bold),
             modifier = Modifier.weight(1f),
         )
