@@ -28,6 +28,8 @@ import com.fretmaster.ui.learner.LearnerScreen
 import com.fretmaster.ui.metronome.MetronomeScreen
 import com.fretmaster.ui.riffs.RiffRecorderScreen
 import com.fretmaster.ui.scale.ScaleFinderScreen
+import com.fretmaster.ui.slowdown.SlowDownerScreen
+import com.fretmaster.ui.songbook.SongbookScreen
 import com.fretmaster.ui.theme.FretMasterTheme
 import com.fretmaster.ui.transposer.TransposerScreen
 import com.fretmaster.ui.tuner.TunerScreen
@@ -73,7 +75,7 @@ fun FretMasterNavHost() {
             HomeScreen(onNavigate = { route -> navController.navigate(route) })
         }
         composable(
-            route = "transposer?offset={offset}&key={key}",
+            route = "transposer?offset={offset}&key={key}&songId={songId}",
             arguments = listOf(
                 navArgument("offset") {
                     type = NavType.IntType
@@ -83,11 +85,16 @@ fun FretMasterNavHost() {
                     type = NavType.StringType
                     defaultValue = ""
                 },
+                navArgument("songId") {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                },
             ),
         ) { entry ->
             TransposerScreen(
                 initialOffset = entry.arguments?.getInt("offset") ?: 0,
                 initialTargetKey = entry.arguments?.getString("key").orEmpty(),
+                initialSongId = entry.arguments?.getLong("songId") ?: -1L,
                 onBack = { navController.popBackStack() },
             )
         }
@@ -122,6 +129,18 @@ fun FretMasterNavHost() {
         }
         composable("riff_recorder") {
             RiffRecorderScreen(onBack = { navController.popBackStack() })
+        }
+        composable("songbook") {
+            SongbookScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSong = { songId ->
+                    navController.navigate("transposer?songId=$songId")
+                },
+                onOpenTransposer = { navController.navigate("transposer") },
+            )
+        }
+        composable("slow_downer") {
+            SlowDownerScreen(onBack = { navController.popBackStack() })
         }
         composable("fretboard_map") {
             FretboardMapScreen(onBack = { navController.popBackStack() })

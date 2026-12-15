@@ -90,6 +90,7 @@ fun TransposerScreen(
     onBack: () -> Unit,
     initialOffset: Int = 0,
     initialTargetKey: String = "",
+    initialSongId: Long = -1L,
     viewModel: TransposerViewModel = viewModel(
         factory = TransposerViewModel.Factory(LocalContext.current.applicationContext as FretMasterApp),
     ),
@@ -106,6 +107,10 @@ fun TransposerScreen(
 
     LaunchedEffect(initialTargetKey) {
         if (initialTargetKey.isNotBlank()) viewModel.applyTargetKey(initialTargetKey)
+    }
+
+    LaunchedEffect(initialSongId) {
+        if (initialSongId > 0) viewModel.loadSongById(initialSongId)
     }
 
     LaunchedEffect(Unit) {

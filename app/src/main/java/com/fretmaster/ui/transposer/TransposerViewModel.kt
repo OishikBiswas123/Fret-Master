@@ -276,6 +276,13 @@ class TransposerViewModel(
         persistDraft()
     }
 
+    fun loadSongById(id: Long) {
+        viewModelScope.launch {
+            val song = repository.getSongById(id) ?: return@launch
+            loadSong(song)
+        }
+    }
+
     fun renameSong(song: Song, title: String) {
         if (title.isBlank()) return
         viewModelScope.launch {
