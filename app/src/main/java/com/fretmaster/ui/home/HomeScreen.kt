@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fretmaster.FretMasterApp
 import com.fretmaster.components.AnimatedBackground
 import com.fretmaster.components.FeatureCard
@@ -53,13 +58,17 @@ import com.fretmaster.components.NeonHairline
 import com.fretmaster.components.featureGroups
 import com.fretmaster.components.features
 import com.fretmaster.data.repository.DraftStore
+import com.fretmaster.data.repository.PracticeLogStore
 import com.fretmaster.data.repository.TransposerDraft
+import com.fretmaster.music.PracticeStats
+import com.fretmaster.music.computePracticeStats
 import com.fretmaster.ui.settings.SettingsSheet
 import com.fretmaster.ui.theme.CardSurface
 import com.fretmaster.ui.theme.DeepBlack
 import com.fretmaster.ui.theme.ElectricBlue
 import com.fretmaster.ui.theme.LocalStageMode
 import com.fretmaster.ui.theme.NeonCyan
+import com.fretmaster.ui.theme.NeonMint
 import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.RaisedSurface
@@ -134,8 +143,29 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 val draft = remember { DraftStore(app).load() }
                 if (draft != null) {
                     ContinueCard(draft = draft, onClick = { onNavigate("transposer") })
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                 }
+
+                var practiceStats by remember {
+                    mutableStateOf(
+                        computePracticeStats(PracticeLogStore(app).load()),
+                    )
+                }
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            practiceStats = computePracticeStats(PracticeLogStore(app).load())
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                PracticeSummaryCard(
+                    stats = practiceStats,
+                    onClick = { onNavigate("progress") },
+                )
+                Spacer(Modifier.height(22.dp))
 
                 Text(
                     text = "${features.size} stage-ready tools",
@@ -293,6 +323,72 @@ private fun ContinueCard(draft: TransposerDraft, onClick: () -> Unit) {
                 tint = NeonPink.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun PracticeSummaryCard(stats: PracticeStats, onClick: () -> Unit) {
+    NeonCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColors = listOf(NeonMint.copy(alpha = 0.55f), NeonCyan.copy(alpha = 0.30f)),
+    ) {
+        Surface(
+            onClick = onClick,
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(NeonMint.copy(alpha = 0.14f))
+                        .border(1.dp, NeonMint.copy(alpha = 0.45f), RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = NeonMint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (stats.streakDays > 0) {
+                            "${stats.streakDays}-day streak"
+                        } else {
+                            "Practice log"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = TextWhite,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    Text(
+                        text = if (stats.hasPractice) {
+                            "${stats.weekMinutes} min this week · see progress"
+                        } else {
+                            "Your practice time will appear here"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
+                        maxLines = 1,
+                    )
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = NeonMint.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

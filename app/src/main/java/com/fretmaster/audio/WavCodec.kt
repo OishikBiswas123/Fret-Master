@@ -81,4 +81,155 @@ object WavCodec {
         val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
         return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
     }
+
+    // ---------------------------------------------------------------------
+    // Take processing. Recorder files always use the 44-byte header above,
+    // so the sample area starts at a fixed offset.
+    // ---------------------------------------------------------------------
+
+    /** Number of PCM bytes stored after the header. */
+    fun dataBytesOf(file: File): Long =
+        (file.length() - HEADER_BYTES).coerceAtLeast(0L)
+
+    /** Reads up to [maxSamples] mono samples for analysis. */
+    fun readSamples(file: File, maxSamples: Int = Int.MAX_VALUE): ShortArray {
+        val available = (dataBytesOf(file) / 2).coerceAtMost(maxSamples.toLong()).toInt()
+        if (available <= 0) return ShortArray(0)
+        val samples = ShortArray(available)
+        runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(HEADER_BYTES.toLong())
+                val bytes = ByteArray(available * 2)
+                raf.readFully(bytes)
+                val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                for (index in 0 until available) {
+                    samples[index] = buffer.short
+                }
+            }
+        }
+        return samples
+    }
+
+    /**
+     * Removes silence from both ends of a take, keeping a short pad so the
+     * attack is never clipped. Returns true when the file changed.
+     */
+    fun trimSilence(
+        file: File,
+        thresholdDb: Float = -42f,
+        paddingMs: Int = 80,
+    ): Boolean {
+        val totalSamples = (dataBytesOf(file) / 2).toInt()
+        if (totalSamples <= 0) return false
+
+        val threshold = (32768.0 * Math.pow(10.0, thresholdDb / 20.0)).toInt()
+        val chunk = ShortArray(16_384)
+        var first = -1
+        var last = -1
+
+        runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(HEADER_BYTES.toLong())
+                val bytes = ByteArray(chunk.size * 2)
+                var sampleIndex = 0
+                while (sampleIndex < totalSamples) {
+                    val toRead = minOf(chunk.size, totalSamples - sampleIndex)
+                    raf.readFully(bytes, 0, toRead * 2)
+                    val buffer = ByteBuffer.wrap(bytes, 0, toRead * 2)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                    for (index in 0 until toRead) {
+                        val value = buffer.short.toInt()
+                        if (value > threshold || value < -threshold) {
+                            if (first < 0) first = sampleIndex + index
+                            last = sampleIndex + index
+                        }
+                    }
+                    sampleIndex += toRead
+                }
+            }
+        }.getOrElse { return false }
+
+        if (first < 0 || last < 0) return false
+
+        val pad = (SAMPLE_RATE * paddingMs / 1000)
+        val start = (first - pad).coerceAtLeast(0)
+        val end = (last + pad).coerceAtMost(totalSamples - 1)
+        if (start == 0 && end == totalSamples - 1) return false
+
+        val keep = end - start + 1
+        val temp = File(file.parentFile, file.name + ".trim")
+        val copied = runCatching {
+            RandomAccessFile(file, "r").use { source ->
+                RandomAccessFile(temp, "rw").use { target ->
+                    target.setLength(0)
+                    target.write(header(keep.toLong() * 2))
+                    source.seek(HEADER_BYTES + start.toLong() * 2)
+                    val buffer = ByteArray(32_768)
+                    var remaining = keep.toLong() * 2
+                    while (remaining > 0) {
+                        val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                        source.readFully(buffer, 0, toRead)
+                        target.write(buffer, 0, toRead)
+                        remaining -= toRead
+                    }
+                }
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!copied) {
+            temp.delete()
+            return false
+        }
+        return file.delete() && temp.renameTo(file)
+    }
+
+    /**
+     * Adds a rendered drum track to a take. [offsetSamples] shifts the overlay
+     * to line up with the recording start; [gain] keeps the groove under the
+     * guitar. Samples are clamped so the mix never wraps around.
+     */
+    fun mixIn(
+        file: File,
+        overlay: ShortArray,
+        offsetSamples: Int,
+        gain: Float,
+    ): Boolean {
+        if (overlay.isEmpty()) return false
+        val totalSamples = (dataBytesOf(file) / 2).toInt()
+        if (totalSamples <= 0) return false
+
+        return runCatching {
+            RandomAccessFile(file, "rw").use { raf ->
+                raf.seek(HEADER_BYTES.toLong())
+                val chunk = ByteArray(32_768)
+                var index = 0
+                var mixedAny = false
+                while (index < totalSamples) {
+                    val toRead = minOf(chunk.size / 2, totalSamples - index)
+                    raf.seek(HEADER_BYTES + index.toLong() * 2)
+                    raf.readFully(chunk, 0, toRead * 2)
+                    val buffer = ByteBuffer.wrap(chunk, 0, toRead * 2)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                    for (i in 0 until toRead) {
+                        val outputIndex = index + i
+                        val overlayIndex = outputIndex - offsetSamples
+                        if (overlayIndex < 0 || overlayIndex >= overlay.size) continue
+                        val mixed = buffer.getShort(i * 2).toInt() +
+                            (overlay[overlayIndex] * gain).toInt()
+                        buffer.putShort(
+                            i * 2,
+                            mixed.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                                .toShort(),
+                        )
+                    }
+                    raf.seek(HEADER_BYTES + index.toLong() * 2)
+                    raf.write(chunk, 0, toRead * 2)
+                    if (!mixedAny) mixedAny = true
+                    index += toRead
+                }
+                mixedAny
+            }
+        }.getOrDefault(false)
+    }
 }

@@ -23,9 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,11 +68,21 @@ import com.fretmaster.ui.theme.TextWhite
 @Composable
 fun FretboardMapScreen(
     onBack: () -> Unit,
+    initialRootPitch: Int? = null,
+    initialMinor: Boolean = false,
     viewModel: ScaleMapViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val app = LocalContext.current.applicationContext as FretMasterApp
     val settings by app.settingsStore.settings.collectAsState()
+    var presetApplied by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(initialRootPitch, initialMinor) {
+        if (presetApplied) return@LaunchedEffect
+        val root = initialRootPitch ?: return@LaunchedEffect
+        presetApplied = true
+        viewModel.selectRoot(root)
+        viewModel.selectScale(if (initialMinor) 1 else 0)
+    }
     val scale = state.scale
     val useFlats = prefersFlatsForRoot(state.rootPitch)
     val rootName = chromaticRootName(state.rootPitch, useFlats)

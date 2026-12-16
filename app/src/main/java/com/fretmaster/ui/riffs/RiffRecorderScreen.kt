@@ -1,5 +1,6 @@
 package com.fretmaster.ui.riffs
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,8 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -78,6 +84,8 @@ import java.util.Locale
 @Composable
 fun RiffRecorderScreen(
     onBack: () -> Unit,
+    onOpenInSlowDowner: (String) -> Unit = {},
+    onShowOnFretboard: (Int, Boolean) -> Unit = { _, _ -> },
     viewModel: RiffRecorderViewModel = viewModel(
         factory = RiffRecorderViewModel.Factory(
             LocalContext.current.applicationContext as FretMasterApp,
@@ -137,16 +145,28 @@ fun RiffRecorderScreen(
                 RecorderPanel(
                     state = state,
                     onToggleRecording = {
-                        if (state.isRecording) viewModel.stopRecording() else viewModel.startRecording()
+                        when {
+                            state.isRecording -> viewModel.stopRecording()
+                            state.isCountingIn -> viewModel.stopAll()
+                            else -> viewModel.startRecording()
+                        }
                     },
                     onDismissError = viewModel::clearError,
+                    onCountIn = viewModel::setCountIn,
+                    onJam = viewModel::setJamEnabled,
+                    onJamMix = viewModel::setJamMix,
+                    onJamBpm = viewModel::setJamBpm,
                 )
             }
 
             TakesPanel(
                 takes = state.takes,
                 playingId = state.playingId,
+                analyzingId = state.analyzingId,
                 onPlay = viewModel::playTake,
+                onAnalyze = viewModel::analyzeTake,
+                onOpenInSlowDowner = onOpenInSlowDowner,
+                onShowOnFretboard = onShowOnFretboard,
                 onDelete = { takeToDelete = it },
             )
 
@@ -234,6 +254,10 @@ private fun RecorderPanel(
     state: RiffRecorderState,
     onToggleRecording: () -> Unit,
     onDismissError: () -> Unit,
+    onCountIn: (Boolean) -> Unit,
+    onJam: (Boolean) -> Unit,
+    onJamMix: (Boolean) -> Unit,
+    onJamBpm: (Int) -> Unit,
 ) {
     StudioPanel(accent = if (state.isRecording) NeonPink else NeonCyan) {
         Box(
@@ -284,6 +308,7 @@ private fun RecorderPanel(
         )
         Text(
             text = when {
+                state.isCountingIn -> "Count-in · ${state.countInBeat}"
                 state.isRecording -> "Recording · tap stop to keep this take"
                 state.isFinalizing -> "Saving take…"
                 else -> "Up to 5 minutes per take"
@@ -295,6 +320,62 @@ private fun RecorderPanel(
 
         Spacer(Modifier.height(12.dp))
         LevelMeter(state.level, active = state.isRecording)
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ToggleChip(
+                label = "Count-in",
+                selected = state.countInEnabled,
+                accent = NeonCyan,
+                onClick = { onCountIn(!state.countInEnabled) },
+                modifier = Modifier.weight(1f),
+            )
+            ToggleChip(
+                label = "Jam drums",
+                selected = state.jamEnabled,
+                accent = NeonMint,
+                onClick = { onJam(!state.jamEnabled) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (state.jamEnabled) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.jamLabel,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = TextWhite,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                BpmStepper(
+                    bpm = state.jamBpm,
+                    onDecrement = { onJamBpm(state.jamBpm - 2) },
+                    onIncrement = { onJamBpm(state.jamBpm + 2) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            ToggleChip(
+                label = if (state.jamMix) "Mix drums into take" else "Drums stay live only",
+                selected = state.jamMix,
+                accent = NeonViolet,
+                onClick = { onJamMix(!state.jamMix) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Headphones give the cleanest jam takes. Drums follow the groove saved in the Drum Machine.",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextDimGray),
+            )
+        }
 
         state.error?.let { message ->
             Spacer(Modifier.height(10.dp))
@@ -347,9 +428,14 @@ private fun LevelMeter(level: Float, active: Boolean) {
 private fun TakesPanel(
     takes: List<RiffTake>,
     playingId: String?,
+    analyzingId: String?,
     onPlay: (RiffTake) -> Unit,
+    onAnalyze: (RiffTake) -> Unit,
+    onOpenInSlowDowner: (String) -> Unit,
+    onShowOnFretboard: (Int, Boolean) -> Unit,
     onDelete: (RiffTake) -> Unit,
 ) {
+    val context = LocalContext.current
     StudioPanel(accent = NeonViolet) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -383,7 +469,27 @@ private fun TakesPanel(
                     TakeRow(
                         take = take,
                         isPlaying = playingId == take.id,
+                        isAnalyzing = analyzingId == take.id,
                         onPlay = { onPlay(take) },
+                        onAnalyze = { onAnalyze(take) },
+                        onOpenInSlowDowner = { onOpenInSlowDowner(take.id) },
+                        onShowOnFretboard = onShowOnFretboard,
+                        onShare = {
+                            shareRiff(context, take.file, "FretMaster ${take.displayName}")
+                        },
+                        onSave = {
+                            val saved = saveRiffToDownloads(
+                                context,
+                                take.file,
+                                "FretMaster ${take.displayName.replace('·', '-')}.wav"
+                                    .replace(" ", "_"),
+                            )
+                            Toast.makeText(
+                                context,
+                                if (saved) "Saved to Music/FretMaster" else "Could not save the take",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
                         onDelete = { onDelete(take) },
                     )
                 }
@@ -392,11 +498,18 @@ private fun TakesPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TakeRow(
     take: RiffTake,
     isPlaying: Boolean,
+    isAnalyzing: Boolean,
     onPlay: () -> Unit,
+    onAnalyze: () -> Unit,
+    onOpenInSlowDowner: () -> Unit,
+    onShowOnFretboard: (Int, Boolean) -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val accent = if (isPlaying) NeonMint else NeonCyan
@@ -443,16 +556,220 @@ private fun TakeRow(
                     text = "${WavCodec.formatDuration(take.durationMs)} · ${fileSize(take)}",
                     style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
                 )
+                Spacer(Modifier.height(4.dp))
+                AnalysisLine(
+                    take = take,
+                    isAnalyzing = isAnalyzing,
+                    onAnalyze = onAnalyze,
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TakeAction("Slow Downer", NeonViolet, onOpenInSlowDowner)
+                    take.analysis?.let { analysis ->
+                        analysis.keyPitch?.let { root ->
+                            TakeAction("Show on fretboard", NeonMint) {
+                                onShowOnFretboard(root, analysis.isMinor)
+                            }
+                        }
+                    }
+                }
             }
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onShare, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    Icons.Default.Share,
+                    contentDescription = "Share take",
+                    tint = TextGray,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onSave, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    Icons.Default.SaveAlt,
+                    contentDescription = "Save take to Downloads",
+                    tint = TextGray,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(38.dp)) {
                 Icon(
                     Icons.Default.Delete,
                     contentDescription = "Delete take",
                     tint = NeonPink,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnalysisLine(
+    take: RiffTake,
+    isAnalyzing: Boolean,
+    onAnalyze: () -> Unit,
+) {
+    val analysis = take.analysis
+    when {
+        isAnalyzing -> Text(
+            text = "Analysing key and tempo…",
+            style = MaterialTheme.typography.labelSmall.copy(color = NeonCyan),
+        )
+
+        analysis == null -> Surface(
+            onClick = onAnalyze,
+            shape = RoundedCornerShape(8.dp),
+            color = NeonCyan.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.35f)),
+        ) {
+            Text(
+                text = "Analyse key · tempo · tuning",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = NeonCyan,
+                    fontWeight = FontWeight.Bold,
+                ),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+
+        else -> FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            val keyLabel = analysis.keyLabel
+            if (keyLabel != null) {
+                AnalysisChip(keyLabel, NeonCyan)
+            } else {
+                AnalysisChip("No clear key", TextGray, onClick = onAnalyze)
+            }
+            analysis.bpmLabel?.let { AnalysisChip(it, NeonMint) }
+            analysis.tuningLabel?.let { AnalysisChip(it, analysisTuningColor(it)) }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisChip(label: String, accent: Color, onClick: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(8.dp)
+    val color = accent.copy(alpha = 0.12f)
+    val border = BorderStroke(1.dp, accent.copy(alpha = 0.32f))
+    val text: @Composable () -> Unit = {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            maxLines = 1,
+        )
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, shape = shape, color = color, border = border) { text() }
+    } else {
+        Surface(shape = shape, color = color, border = border) { text() }
+    }
+}
+
+@Composable
+private fun TakeAction(label: String, accent: Color, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            maxLines = 1,
+        )
+    }
+}
+
+private fun analysisTuningColor(label: String): Color = when {
+    label == "in tune" -> NeonMint
+    label.contains("sharp") -> NeonCoral
+    else -> NeonCyan
+}
+
+@Composable
+private fun ToggleChip(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                if (selected) accent.copy(alpha = 0.18f) else RaisedSurface.copy(alpha = 0.55f),
+            )
+            .border(
+                1.dp,
+                if (selected) accent.copy(alpha = 0.65f) else StrokeSubtle,
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = if (selected) TextWhite else TextGray,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun BpmStepper(bpm: Int, onDecrement: () -> Unit, onIncrement: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StepperButton("−", onDecrement)
+        Text(
+            text = "$bpm",
+            style = MaterialTheme.typography.titleSmall.copy(
+                color = TextWhite,
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        StepperButton("+", onIncrement)
+    }
+}
+
+@Composable
+private fun StepperButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(RaisedSurface.copy(alpha = 0.7f))
+            .border(1.dp, StrokeSubtle, RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                color = NeonCyan,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
     }
 }
 

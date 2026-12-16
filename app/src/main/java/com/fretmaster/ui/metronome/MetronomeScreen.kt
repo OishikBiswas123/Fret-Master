@@ -67,6 +67,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fretmaster.FretMasterApp
 import com.fretmaster.components.NeonDragHandle
@@ -104,12 +107,20 @@ fun MetronomeScreen(
 
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(state.isPlaying) {
         view.keepScreenOn = state.isPlaying
     }
-    DisposableEffect(Unit) {
-        onDispose { view.keepScreenOn = false }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) viewModel.stop()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            view.keepScreenOn = false
+        }
     }
     LaunchedEffect(state.currentMeasure, state.currentBeat) {
         if (state.isPlaying && state.isAccent && state.hapticOnAccent) {

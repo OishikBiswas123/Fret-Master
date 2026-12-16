@@ -405,7 +405,7 @@ private fun HeroContent(ambient: State<Float>, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeroStat(Icons.Default.GraphicEq, "5 TOOLS", NeonCoral)
+            HeroStat(Icons.Default.GraphicEq, "${features.size} TOOLS", NeonCoral)
             HeroStat(Icons.Default.LibraryMusic, "GUITAR · UKE", NeonCyan)
         }
     }

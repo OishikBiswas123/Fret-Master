@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
+import com.fretmaster.audio.AudioFocusGuard
 import com.fretmaster.audio.SlowDownPlayer
 import com.fretmaster.data.repository.RiffRepository
 import com.fretmaster.data.repository.RiffTake
@@ -47,6 +48,7 @@ class SlowDownViewModel(
     private val repository: RiffRepository,
     private val player: SlowDownPlayer,
     private val appContext: Context,
+    private val focus: AudioFocusGuard,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SlowDownState())
@@ -55,6 +57,9 @@ class SlowDownViewModel(
     private var tickerJob: Job? = null
 
     init {
+        focus.onFocusLost = { stopPlayback() }
+        focus.onBecomingNoisy = { stopPlayback() }
+
         viewModelScope.launch {
             val takes = withContext(Dispatchers.IO) { repository.list() }
             _state.update { it.copy(takes = takes) }
@@ -92,13 +97,14 @@ class SlowDownViewModel(
         }
 
         player.release()
+        focus.release()
         player.setSpeed(_state.value.speed)
         val started = player.load(
             context = appContext,
             uri = uri,
             onReady = {
                 player.setLooping(_state.value.loop)
-                val playing = player.play()
+                val playing = focus.acquire() && player.play()
                 _state.update {
                     it.copy(
                         isLoaded = true,
@@ -110,6 +116,7 @@ class SlowDownViewModel(
                 if (playing) startTicker() else stopTicker()
             },
             onFinished = {
+                focus.release()
                 _state.update {
                     it.copy(isPlaying = false, positionMs = it.durationMs)
                 }
@@ -117,6 +124,7 @@ class SlowDownViewModel(
             },
             onError = { message ->
                 stopTicker()
+                focus.release()
                 _state.update {
                     it.copy(
                         isLoaded = false,
@@ -140,14 +148,19 @@ class SlowDownViewModel(
         if (!current.isLoaded) return
         if (current.isPlaying) {
             player.pause()
+            focus.release()
             stopTicker()
             _state.update {
                 it.copy(isPlaying = false, positionMs = player.positionMs)
             }
         } else {
+            if (!focus.acquire()) {
+                _state.update { it.copy(error = "Another app is using the audio.") }
+                return
+            }
             val playing = player.play()
             _state.update { it.copy(isPlaying = playing) }
-            if (playing) startTicker()
+            if (playing) startTicker() else focus.release()
         }
     }
 
@@ -181,6 +194,7 @@ class SlowDownViewModel(
     fun stopPlayback() {
         if (!_state.value.isPlaying) return
         player.pause()
+        focus.release()
         stopTicker()
         _state.update { it.copy(isPlaying = false, positionMs = player.positionMs) }
     }
@@ -208,6 +222,7 @@ class SlowDownViewModel(
     override fun onCleared() {
         stopTicker()
         player.release()
+        focus.release()
         super.onCleared()
     }
 
@@ -227,6 +242,7 @@ class SlowDownViewModel(
                 repository = RiffRepository(app),
                 player = SlowDownPlayer(),
                 appContext = app.applicationContext,
+                focus = AudioFocusGuard(app),
             ) as T
         }
     }

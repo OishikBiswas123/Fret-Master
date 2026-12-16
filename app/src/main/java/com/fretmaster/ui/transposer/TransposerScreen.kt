@@ -91,6 +91,7 @@ fun TransposerScreen(
     initialOffset: Int = 0,
     initialTargetKey: String = "",
     initialSongId: Long = -1L,
+    onOpenSongbook: () -> Unit = {},
     viewModel: TransposerViewModel = viewModel(
         factory = TransposerViewModel.Factory(LocalContext.current.applicationContext as FretMasterApp),
     ),
@@ -210,6 +211,10 @@ fun TransposerScreen(
             onRename = viewModel::renameSong,
             onDelete = viewModel::requestDelete,
             onDismiss = viewModel::hideLibrary,
+            onOpenSongbook = {
+                viewModel.hideLibrary()
+                onOpenSongbook()
+            },
         )
     }
     state.pendingDelete?.let { song ->
@@ -611,6 +616,7 @@ private fun LibrarySheet(
     onRename: (Song, String) -> Unit,
     onDelete: (Song) -> Unit,
     onDismiss: () -> Unit,
+    onOpenSongbook: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState()
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
@@ -635,6 +641,13 @@ private fun LibrarySheet(
                 placeholder = "Search saved songs",
                 accent = BrassGold,
                 singleLine = true,
+            )
+            Spacer(Modifier.height(10.dp))
+            StudioPillButton(
+                text = "Songbook & setlists",
+                onClick = onOpenSongbook,
+                accent = ElectricBlue,
+                icon = Icons.Default.LibraryMusic,
             )
             Spacer(Modifier.height(12.dp))
             if (songs.isEmpty()) {

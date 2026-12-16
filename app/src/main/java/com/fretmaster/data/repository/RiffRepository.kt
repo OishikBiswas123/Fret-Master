@@ -2,6 +2,7 @@ package com.fretmaster.data.repository
 
 import android.content.Context
 import com.fretmaster.audio.WavCodec
+import com.fretmaster.music.RiffAnalysis
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -11,6 +12,7 @@ data class RiffTake(
     val file: File,
     val durationMs: Long,
     val recordedAt: Long,
+    val analysis: RiffAnalysis? = null,
 ) {
     val id: String get() = file.name
 
@@ -25,6 +27,7 @@ data class RiffTake(
 class RiffRepository(context: Context) {
 
     private val directory = File(context.applicationContext.filesDir, "riffs").apply { mkdirs() }
+    private val analysisStore = RiffAnalysisStore(context)
 
     fun newTakeFile(): File {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -46,14 +49,25 @@ class RiffRepository(context: Context) {
                     file = file,
                     durationMs = WavCodec.durationMsOf(file),
                     recordedAt = file.lastModified(),
+                    analysis = analysisStore.get(file),
                 )
             }
             .sortedByDescending { it.recordedAt }
     }
 
-    fun delete(take: RiffTake): Boolean = take.file.delete()
+    fun analysisOf(file: File): RiffAnalysis? = analysisStore.get(file)
 
-    fun deleteFile(file: File): Boolean = file.delete()
+    fun saveAnalysis(file: File, analysis: RiffAnalysis) = analysisStore.put(file, analysis)
+
+    fun delete(take: RiffTake): Boolean {
+        analysisStore.remove(take.file)
+        return take.file.delete()
+    }
+
+    fun deleteFile(file: File): Boolean {
+        analysisStore.remove(file)
+        return file.delete()
+    }
 
     fun totalBytes(): Long =
         directory.listFiles()?.sumOf { it.length() } ?: 0L

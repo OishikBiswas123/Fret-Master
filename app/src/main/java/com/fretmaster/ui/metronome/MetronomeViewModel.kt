@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
+import com.fretmaster.audio.AudioFocusGuard
 import com.fretmaster.audio.MetronomeEngine
 import com.fretmaster.data.model.ClickSound
 import com.fretmaster.data.model.MetronomePreset
@@ -50,6 +51,7 @@ class MetronomeViewModel(
     private val presetStore: PresetStore,
     private val settingsStore: SettingsStore,
     private val engine: MetronomeEngine,
+    private val focus: AudioFocusGuard,
 ) : ViewModel() {
 
     private val saved = settingsStore.settings.value.metronome
@@ -69,6 +71,9 @@ class MetronomeViewModel(
     val state: StateFlow<MetronomeUiState> = _state.asStateFlow()
 
     init {
+        focus.onFocusLost = { stop() }
+        focus.onBecomingNoisy = { stop() }
+
         viewModelScope.launch {
             combine(engine.currentBeat, engine.isPlaying) { beat, playing -> beat to playing }
                 .collect { (beat, playing) ->
@@ -97,8 +102,9 @@ class MetronomeViewModel(
     fun togglePlay() {
         val s = _state.value
         if (s.isPlaying) {
-            engine.stop()
+            stop()
         } else {
+            if (!focus.acquire()) return
             engine.start(
                 bpm = s.bpm,
                 timeSignature = s.timeSignature,
@@ -112,6 +118,7 @@ class MetronomeViewModel(
 
     fun stop() {
         engine.stop()
+        focus.release()
     }
 
     fun setBpm(bpm: Int) {
@@ -250,6 +257,7 @@ class MetronomeViewModel(
     override fun onCleared() {
         settingsStore.setMetronome(_state.value.toSettings())
         super.onCleared()
+        focus.release()
         engine.release()
     }
 
@@ -270,6 +278,7 @@ class MetronomeViewModel(
                 presetStore = PresetStore(app),
                 settingsStore = app.settingsStore,
                 engine = MetronomeEngine(app),
+                focus = AudioFocusGuard(app),
             ) as T
         }
     }

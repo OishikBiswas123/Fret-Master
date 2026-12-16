@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.fretmaster.FretMasterApp
+import com.fretmaster.audio.AudioFocusGuard
 import com.fretmaster.audio.DrumMachineEngine
 import com.fretmaster.data.repository.DrumPatternStore
 import com.fretmaster.data.repository.DrumSnapshot
@@ -41,6 +42,7 @@ data class DrumMachineState(
 class DrumMachineViewModel(
     private val store: DrumPatternStore,
     private val engine: DrumMachineEngine,
+    private val focus: AudioFocusGuard,
 ) : ViewModel() {
 
     private val saved: DrumSnapshot? = store.load()
@@ -60,6 +62,9 @@ class DrumMachineViewModel(
     private var persistJob: Job? = null
 
     init {
+        focus.onFocusLost = { stop() }
+        focus.onBecomingNoisy = { stop() }
+
         viewModelScope.launch {
             combine(engine.currentStep, engine.isPlaying) { step, playing -> step to playing }
                 .collect { (step, playing) ->
@@ -71,14 +76,16 @@ class DrumMachineViewModel(
     fun togglePlay() {
         val current = _state.value
         if (current.isPlaying) {
-            engine.stop()
+            stop()
         } else {
+            if (!focus.acquire()) return
             engine.start(current.bpm, current.pattern, current.volume)
         }
     }
 
     fun stop() {
         engine.stop()
+        focus.release()
     }
 
     fun setBpm(value: Int) {
@@ -174,6 +181,7 @@ class DrumMachineViewModel(
         persistJob?.cancel()
         persist()
         super.onCleared()
+        focus.release()
         engine.release()
     }
 
@@ -183,6 +191,7 @@ class DrumMachineViewModel(
             return DrumMachineViewModel(
                 store = DrumPatternStore(app),
                 engine = DrumMachineEngine(),
+                focus = AudioFocusGuard(app),
             ) as T
         }
     }

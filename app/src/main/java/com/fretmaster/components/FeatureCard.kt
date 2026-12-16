@@ -77,15 +77,23 @@ data class FeatureGroup(
 
 val featureGroups = listOf(
     FeatureGroup(
+        title = "Songs",
+        caption = "Keep charts, change key, and order the set.",
+        features = listOf(
+            FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, ElectricBlue, "transposer"),
+            FeatureItem("Songbook & Setlists", "Open saved charts and build ordered setlists for gigs and practice.", Icons.Default.LibraryMusic, NeonViolet, "songbook"),
+        ),
+    ),
+    FeatureGroup(
         title = "Practice",
         caption = "Stay in tune and in time.",
         features = listOf(
             FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
+            FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
             FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
             FeatureItem("Drum Machine", "Build a groove from six synthesized voices and ten starting feels.", Icons.Default.GraphicEq, NeonPink, "drum_machine"),
             FeatureItem("Riff Recorder", "Capture an idea in one tap, then hear it back and keep the good ones.", Icons.Default.Mic, ElectricBlue, "riff_recorder"),
             FeatureItem("Slow Downer", "Drop the tempo of any audio while the pitch stays exactly the same.", Icons.Default.Speed, NeonMint, "slow_downer"),
-            FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
         ),
     ),
     FeatureGroup(
@@ -97,14 +105,6 @@ val featureGroups = listOf(
             FeatureItem("Ear Training", "Ten-question rounds for notes, intervals, and chord quality.", Icons.Default.Hearing, NeonCyan, "ear_training"),
             FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, NeonPink, "learner"),
             FeatureItem("Circle of Fifths", "Explore key signatures, diatonic chords, progressions, and smart capo positions.", Icons.Default.Explore, NeonMint, "circle_of_fifths"),
-        ),
-    ),
-    FeatureGroup(
-        title = "Songs",
-        caption = "Keep charts, change key, and order the set.",
-        features = listOf(
-            FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, ElectricBlue, "transposer"),
-            FeatureItem("Songbook & Setlists", "Open saved charts and build ordered setlists for gigs and practice.", Icons.Default.LibraryMusic, NeonViolet, "songbook"),
         ),
     ),
 )

@@ -37,10 +37,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +81,7 @@ import com.fretmaster.ui.theme.TextWhite
 @Composable
 fun SlowDownerScreen(
     onBack: () -> Unit,
+    initialTakeId: String? = null,
     viewModel: SlowDownViewModel = viewModel(
         factory = SlowDownViewModel.Factory(
             LocalContext.current.applicationContext as FretMasterApp,
@@ -88,6 +91,14 @@ fun SlowDownerScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var initialApplied by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(state.takes, initialTakeId) {
+        if (initialApplied || initialTakeId == null) return@LaunchedEffect
+        val take = state.takes.firstOrNull { it.id == initialTakeId } ?: return@LaunchedEffect
+        initialApplied = true
+        viewModel.loadTake(take)
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
