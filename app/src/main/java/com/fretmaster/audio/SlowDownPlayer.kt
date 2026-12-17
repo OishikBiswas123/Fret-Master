@@ -7,18 +7,17 @@ import android.media.PlaybackParams
 import android.net.Uri
 
 /**
- * Plays local audio at a reduced tempo while keeping the pitch intact, which is
- * what makes a slow-downer useful for learning a part by ear.
- *
- * MediaPlayer handles the time-stretching. Every speed change is applied as
- * playback parameters with pitch fixed at 1.0, so notes keep their original
- * tuning no matter how far the tempo drops.
+ * Plays local audio while letting tempo and pitch change independently.
+ * MediaPlayer handles both through PlaybackParams, so a riff can be slowed
+ * down for practice, sped up, or shifted in semitones without affecting the
+ * other control.
  */
 class SlowDownPlayer {
 
     private var player: MediaPlayer? = null
     private var prepared = false
     private var speed = 0.75f
+    private var pitch = 1f
     private var looping = true
     private var onFinished: (() -> Unit)? = null
 
@@ -75,7 +74,7 @@ class SlowDownPlayer {
         val current = player ?: return false
         if (!prepared) return false
         return try {
-            applySpeed(current)
+            applyParams(current, speed, pitch)
             current.start()
             true
         } catch (_: Exception) {
@@ -88,13 +87,32 @@ class SlowDownPlayer {
         runCatching { player?.pause() }
     }
 
-    fun setSpeed(value: Float) {
-        speed = value
+    /**
+     * Updates the tempo factor. Returns false if the device rejects the new
+     * playback parameters, leaving the previous tempo in place.
+     */
+    fun setSpeed(value: Float): Boolean = updateParams(value, pitch)
+
+    /**
+     * Updates the pitch factor. Returns false if the device rejects the new
+     * playback parameters, leaving the previous pitch in place.
+     */
+    fun setPitch(value: Float): Boolean = updateParams(speed, value)
+
+    private fun updateParams(newSpeed: Float, newPitch: Float): Boolean {
         val current = player
-        // Some devices start playback when playback params change, so the speed
-        // is only pushed to a player that is already running.
-        if (prepared && current != null && runCatching { current.isPlaying }.getOrDefault(false)) {
-            runCatching { applySpeed(current) }
+        if (!prepared || current == null || !runCatching { current.isPlaying }.getOrDefault(false)) {
+            speed = newSpeed
+            pitch = newPitch
+            return true
+        }
+        return try {
+            applyParams(current, newSpeed, newPitch)
+            speed = newSpeed
+            pitch = newPitch
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -124,9 +142,9 @@ class SlowDownPlayer {
         onFinished?.invoke()
     }
 
-    private fun applySpeed(mediaPlayer: MediaPlayer) {
+    private fun applyParams(mediaPlayer: MediaPlayer, speed: Float, pitch: Float) {
         mediaPlayer.playbackParams = PlaybackParams()
             .setSpeed(speed)
-            .setPitch(1f)
+            .setPitch(pitch)
     }
 }

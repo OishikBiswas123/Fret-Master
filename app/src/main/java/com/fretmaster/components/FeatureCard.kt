@@ -20,19 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Hearing
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,7 +50,6 @@ import com.fretmaster.ui.theme.TextWhite
 data class FeatureItem(
     val title: String,
     val description: String,
-    val icon: ImageVector,
     val iconBgColor: Color,
     val route: String,
 )
@@ -80,31 +66,31 @@ val featureGroups = listOf(
         title = "Songs",
         caption = "Keep charts, change key, and order the set.",
         features = listOf(
-            FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", Icons.Default.MusicNote, ElectricBlue, "transposer"),
-            FeatureItem("Songbook & Setlists", "Open saved charts and build ordered setlists for gigs and practice.", Icons.Default.LibraryMusic, NeonViolet, "songbook"),
+            FeatureItem("Chord Transposer", "Move songs into a better key without losing the chart.", ElectricBlue, "transposer"),
+            FeatureItem("Songbook & Setlists", "Open saved charts and build ordered setlists for gigs and practice.", NeonViolet, "songbook"),
         ),
     ),
     FeatureGroup(
         title = "Practice",
         caption = "Stay in tune and in time.",
         features = listOf(
-            FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", Icons.Default.Tune, NeonViolet, "tuner"),
-            FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", Icons.Default.Straighten, NeonCyan, "scale_finder"),
-            FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", Icons.Default.Schedule, NeonCoral, "metronome"),
-            FeatureItem("Drum Machine", "Build a groove from six synthesized voices and ten starting feels.", Icons.Default.GraphicEq, NeonPink, "drum_machine"),
-            FeatureItem("Riff Recorder", "Capture an idea in one tap, then hear it back and keep the good ones.", Icons.Default.Mic, ElectricBlue, "riff_recorder"),
-            FeatureItem("Slow Downer", "Drop the tempo of any audio while the pitch stays exactly the same.", Icons.Default.Speed, NeonMint, "slow_downer"),
+            FeatureItem("Instrument Tuner", "Tune guitar, bass, or ukulele with a live visual pitch rail.", NeonViolet, "tuner"),
+            FeatureItem("Scale Finder", "Discover vocal range, comfortable keys, and useful intervals.", NeonCyan, "scale_finder"),
+            FeatureItem("Metronome", "Practice with steady tempo, accents, subdivisions, and tap tempo.", NeonCoral, "metronome"),
+            FeatureItem("Drum Machine", "Build a groove from six synthesized voices and ten starting feels.", NeonPink, "drum_machine"),
+            FeatureItem("Riff Recorder", "Capture an idea in one tap, then hear it back and keep the good ones.", ElectricBlue, "riff_recorder"),
+            FeatureItem("Slow Downer", "Slow down, speed up, or shift pitch — independently.", NeonMint, "slow_downer"),
         ),
     ),
     FeatureGroup(
         title = "Learn",
         caption = "See the neck, name the shape, train the ear.",
         features = listOf(
-            FeatureItem("Fretboard Map", "See any scale across the neck with roots, formulas, and playable notes.", Icons.Default.GridOn, NeonMint, "fretboard_map"),
-            FeatureItem("Reverse Chord Finder", "Tap frets to build a shape and let FretMaster name it.", Icons.Default.Search, NeonPink, "chord_finder"),
-            FeatureItem("Ear Training", "Ten-question rounds for notes, intervals, and chord quality.", Icons.Default.Hearing, NeonCyan, "ear_training"),
-            FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", Icons.AutoMirrored.Filled.VolumeUp, NeonPink, "learner"),
-            FeatureItem("Circle of Fifths", "Explore key signatures, diatonic chords, progressions, and smart capo positions.", Icons.Default.Explore, NeonMint, "circle_of_fifths"),
+            FeatureItem("Fretboard Map", "See any scale across the neck with roots, formulas, and playable notes.", NeonMint, "fretboard_map"),
+            FeatureItem("Reverse Chord Finder", "Tap frets to build a shape and let FretMaster name it.", NeonPink, "chord_finder"),
+            FeatureItem("Ear Training", "Ten-question rounds for notes, intervals, and chord quality.", NeonCyan, "ear_training"),
+            FeatureItem("Chord Lessons", "Browse guitar and ukulele shapes and hear how each voicing should sound.", NeonPink, "learner"),
+            FeatureItem("Circle of Fifths", "Explore key signatures, diatonic chords, progressions, and smart capo positions.", NeonMint, "circle_of_fifths"),
         ),
     ),
 )
@@ -174,21 +160,42 @@ fun FeatureCard(
                 )
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.linearGradient(
-                                listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.08f)),
+                                listOf(
+                                    accent.copy(alpha = 0.38f),
+                                    accent.copy(alpha = 0.12f),
+                                    Color(0xFF0B0E18).copy(alpha = 0.85f),
+                                ),
                             ),
                         )
-                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(15.dp)),
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.85f),
+                                    accent.copy(alpha = 0.25f),
+                                ),
+                            ),
+                            RoundedCornerShape(16.dp),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = feature.icon,
-                        contentDescription = feature.title,
-                        modifier = Modifier.size(24.dp),
-                        tint = accent,
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(accent.copy(alpha = 0.28f), Color.Transparent),
+                                ),
+                            ),
+                    )
+                    ToolGlyph(
+                        route = feature.route,
+                        accent = accent,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
 

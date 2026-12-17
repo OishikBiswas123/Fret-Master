@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -271,11 +272,23 @@ private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, 
         Box(contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val angleStep = 360f / totalBeats
-                val radius = size.width / 2 - 12.dp.toPx()
                 val cx = size.width / 2
                 val cy = size.height / 2
                 val activeRadius = 8.dp.toPx()
                 val inactiveRadius = 4.dp.toPx()
+                val haloScale = 2.6f
+                // Keep the active dot's full halo inside the card: the orbit
+                // radius must leave room for the halo plus a small margin.
+                val maxHalo = activeRadius * haloScale
+                val edgeGap = 3.dp.toPx()
+                val radius = (minOf(size.width, size.height) / 2f - maxHalo - edgeGap)
+                    .coerceAtLeast(0f)
+                drawCircle(
+                    color = StrokeSubtle.copy(alpha = 0.55f),
+                    radius = radius,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
                 for (i in 0 until totalBeats) {
                     val isActive = i + 1 == currentBeat
                     val angle = Math.toRadians((angleStep * i - 90).toDouble())
@@ -287,8 +300,10 @@ private fun BeatIndicator(currentBeat: Int, totalBeats: Int, isAccent: Boolean, 
                         i == 0 -> NeonPink.copy(alpha = 0.35f)
                         else -> StrokeSubtle
                     }
+                    if (isActive) {
+                        drawCircle(dotColor.copy(alpha = 0.18f), radius = activeRadius * haloScale, center = Offset(x, y))
+                    }
                     drawCircle(dotColor, radius = if (isActive) activeRadius else inactiveRadius, center = Offset(x, y))
-                    if (isActive) drawCircle(dotColor.copy(alpha = 0.18f), radius = activeRadius * 2.6f, center = Offset(x, y))
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

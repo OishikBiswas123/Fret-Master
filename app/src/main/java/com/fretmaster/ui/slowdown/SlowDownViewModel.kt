@@ -13,6 +13,8 @@ import com.fretmaster.data.repository.RiffRepository
 import com.fretmaster.data.repository.RiffTake
 import com.fretmaster.music.MAX_PRACTICE_SPEED
 import com.fretmaster.music.MIN_PRACTICE_SPEED
+import com.fretmaster.music.pitchFactorForSemitones
+import com.fretmaster.music.sanitizePitchSemitones
 import com.fretmaster.music.sanitizePracticeSpeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +34,7 @@ data class SlowDownState(
     val isLoading: Boolean = false,
     val isPlaying: Boolean = false,
     val speed: Float = 0.75f,
+    val pitchSemitones: Int = 0,
     val loop: Boolean = true,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -41,8 +44,7 @@ data class SlowDownState(
 
 /**
  * Drives one slow-downer source at a time. Either an imported audio file or one
- * of the app's own riff takes can be loaded; the tempo changes but the pitch
- * stays fixed.
+ * of the app's own riff takes can be loaded; tempo and pitch are independent.
  */
 class SlowDownViewModel(
     private val repository: RiffRepository,
@@ -98,7 +100,9 @@ class SlowDownViewModel(
 
         player.release()
         focus.release()
-        player.setSpeed(_state.value.speed)
+        val snapshot = _state.value
+        player.setSpeed(snapshot.speed)
+        player.setPitch(pitchFactorForSemitones(snapshot.pitchSemitones))
         val started = player.load(
             context = appContext,
             uri = uri,
@@ -159,19 +163,37 @@ class SlowDownViewModel(
                 return
             }
             val playing = player.play()
-            _state.update { it.copy(isPlaying = playing) }
+            val error = if (playing) null else "This device could not apply those tempo and pitch settings."
+            _state.update { it.copy(isPlaying = playing, error = error) }
             if (playing) startTicker() else focus.release()
         }
     }
 
     fun setSpeed(value: Float) {
         val speed = sanitizePracticeSpeed(value)
-        player.setSpeed(speed)
-        _state.update { it.copy(speed = speed) }
+        if (player.setSpeed(speed)) {
+            _state.update { it.copy(speed = speed) }
+        } else {
+            _state.update { it.copy(error = "This device could not apply that tempo.") }
+        }
     }
 
-    fun nudgeSpeed(delta: Float) {
-        setSpeed(_state.value.speed + delta)
+    fun setPitch(semitones: Int) {
+        val pitch = sanitizePitchSemitones(semitones)
+        if (player.setPitch(pitchFactorForSemitones(pitch))) {
+            _state.update { it.copy(pitchSemitones = pitch) }
+        } else {
+            _state.update { it.copy(error = "This device could not apply that pitch shift.") }
+        }
+    }
+
+    fun nudgePitch(delta: Int) {
+        setPitch(_state.value.pitchSemitones + delta)
+    }
+
+    fun resetTempoAndPitch() {
+        setSpeed(1f)
+        setPitch(0)
     }
 
     fun toggleLoop() {
@@ -252,10 +274,21 @@ class SlowDownViewModel(
 
         val SPEED_STEPS = listOf(
             MIN_PRACTICE_SPEED,
-            0.65f,
             0.75f,
-            0.85f,
+            1.0f,
+            1.25f,
+            1.5f,
             MAX_PRACTICE_SPEED,
+        )
+
+        val PITCH_STEPS = listOf(
+            -12,
+            -5,
+            -2,
+            0,
+            2,
+            5,
+            12,
         )
     }
 }

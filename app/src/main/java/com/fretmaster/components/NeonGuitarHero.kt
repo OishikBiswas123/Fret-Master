@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,8 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,6 +70,7 @@ import com.fretmaster.ui.theme.ElectricBlue
 import com.fretmaster.ui.theme.FretMasterFont
 import com.fretmaster.ui.theme.NeonCoral
 import com.fretmaster.ui.theme.NeonCyan
+import com.fretmaster.ui.theme.NeonMint
 import com.fretmaster.ui.theme.NeonPink
 import com.fretmaster.ui.theme.NeonViolet
 import com.fretmaster.ui.theme.TextGray
@@ -366,6 +370,7 @@ private fun smooth(x: Float): Float {
 // Wordmark + copy
 // ---------------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroContent(ambient: State<Float>, modifier: Modifier = Modifier) {
     Column(
@@ -389,24 +394,26 @@ private fun HeroContent(ambient: State<Float>, modifier: Modifier = Modifier) {
         val fontScale = LocalDensity.current.fontScale
         Text(
             text = if (fontScale > 1.15f) {
-                "Tune, transpose, train rhythm and learn chords in one neon-lit studio."
+                "Your complete guitar & ukulele studio. 100% offline — no ads, no subscription, no account."
             } else {
-                "Tune, transpose, train rhythm and learn chords\nin one neon-lit studio."
+                "Your complete guitar & ukulele studio.\n100% offline — no ads, no subscription, no account."
             },
             style = MaterialTheme.typography.bodyMedium.copy(
                 color = TextGray.copy(alpha = 0.92f),
                 lineHeight = 18.sp,
             ),
             textAlign = TextAlign.Center,
-            maxLines = 3,
+            maxLines = 4,
         )
         Spacer(Modifier.height(12.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             HeroStat(Icons.Default.GraphicEq, "${features.size} TOOLS", NeonCoral)
-            HeroStat(Icons.Default.LibraryMusic, "GUITAR · UKE", NeonCyan)
+            HeroStat(Icons.Default.WifiOff, "100% OFFLINE", NeonMint)
+            HeroStat(Icons.Default.Block, "NO ADS · NO SUBS", NeonCyan)
         }
     }
 }
@@ -529,21 +536,22 @@ private fun HeroStat(icon: ImageVector, label: String, accent: Color) {
         border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(12.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = TextWhite,
-                    letterSpacing = 0.6.sp,
+                    letterSpacing = 0.4.sp,
+                    fontSize = 10.sp,
                 ),
             )
         }

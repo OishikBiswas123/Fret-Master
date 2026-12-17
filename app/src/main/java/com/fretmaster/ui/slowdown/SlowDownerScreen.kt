@@ -66,6 +66,10 @@ import com.fretmaster.components.StudioPillButton
 import com.fretmaster.components.StudioScreen
 import com.fretmaster.components.StudioSmallShape
 import com.fretmaster.data.repository.RiffTake
+import com.fretmaster.music.MAX_PRACTICE_SPEED
+import com.fretmaster.music.MIN_PRACTICE_SPEED
+import com.fretmaster.music.formatPitchChip
+import com.fretmaster.music.formatPitchSemitones
 import com.fretmaster.music.formatPracticeSpeed
 import com.fretmaster.ui.theme.ElectricBlue
 import com.fretmaster.ui.theme.NeonCyan
@@ -119,7 +123,7 @@ fun SlowDownerScreen(
 
     StudioScreen(
         title = "Slow Downer",
-        subtitle = "Same pitch, easier tempo",
+        subtitle = "Tempo & pitch lab",
         accent = NeonViolet,
         onBack = onBack,
         actions = {
@@ -143,7 +147,7 @@ fun SlowDownerScreen(
         ) {
             StudioHeroPanel(
                 title = "Learn it by ear",
-                subtitle = "Loop a part, drop the tempo, and keep every note in tune.",
+                subtitle = "Loop a part, then bend tempo and pitch independently until it clicks.",
                 icon = Icons.Default.Speed,
                 accent = NeonViolet,
             )
@@ -166,7 +170,8 @@ fun SlowDownerScreen(
                     state = state,
                     onToggle = viewModel::togglePlayback,
                     onSpeed = viewModel::setSpeed,
-                    onNudge = viewModel::nudgeSpeed,
+                    onPitch = viewModel::setPitch,
+                    onReset = viewModel::resetTempoAndPitch,
                     onToggleLoop = viewModel::toggleLoop,
                     onSeek = viewModel::seekTo,
                     onDismissError = viewModel::clearError,
@@ -181,7 +186,7 @@ fun SlowDownerScreen(
             )
 
             Text(
-                text = "Speeds run from half to full tempo. Pitch stays at the original, so chords still sound right.",
+                text = "Tempo runs 0.5×–2× and pitch shifts ±12 semitones, independently. Extreme settings can sound synthetic.",
                 style = MaterialTheme.typography.bodySmall.copy(color = TextDimGray),
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
@@ -240,21 +245,33 @@ private fun PlayerPanel(
     state: SlowDownState,
     onToggle: () -> Unit,
     onSpeed: (Float) -> Unit,
-    onNudge: (Float) -> Unit,
+    onPitch: (Int) -> Unit,
+    onReset: () -> Unit,
     onToggleLoop: () -> Unit,
     onSeek: (Long) -> Unit,
     onDismissError: () -> Unit,
     sourceName: String,
 ) {
     StudioPanel(accent = NeonViolet) {
-        Text(
-            text = sourceName,
-            style = MaterialTheme.typography.titleMedium.copy(
-                color = TextWhite,
-                fontWeight = FontWeight.Bold,
-            ),
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = sourceName,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = TextWhite,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.speed != 1f || state.pitchSemitones != 0) {
+                TextButton(onClick = onReset) {
+                    Text("Reset", color = NeonCyan)
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
 
         Box(
@@ -321,8 +338,8 @@ private fun PlayerPanel(
         Slider(
             value = state.speed,
             onValueChange = onSpeed,
-            valueRange = 0.5f..1.0f,
-            steps = 9,
+            valueRange = MIN_PRACTICE_SPEED..MAX_PRACTICE_SPEED,
+            steps = 29,
             colors = SliderDefaults.colors(
                 thumbColor = NeonCyan,
                 activeTrackColor = NeonCyan.copy(alpha = 0.8f),
@@ -334,9 +351,8 @@ private fun PlayerPanel(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            SpeedChip("−", onClick = { onNudge(-0.05f) }, accent = NeonCyan)
             SlowDownViewModel.SPEED_STEPS.forEach { speed ->
                 SpeedChip(
                     label = formatPracticeSpeed(speed),
@@ -346,7 +362,58 @@ private fun PlayerPanel(
                     modifier = Modifier.weight(1f),
                 )
             }
-            SpeedChip("+", onClick = { onNudge(0.05f) }, accent = NeonCyan)
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "PITCH",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TextDimGray,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatPitchSemitones(state.pitchSemitones),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    color = NeonPink,
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+            )
+        }
+
+        Slider(
+            value = state.pitchSemitones.toFloat(),
+            onValueChange = { onPitch(kotlin.math.round(it).toInt()) },
+            valueRange = -12f..12f,
+            steps = 23,
+            colors = SliderDefaults.colors(
+                thumbColor = NeonPink,
+                activeTrackColor = NeonPink.copy(alpha = 0.8f),
+                inactiveTrackColor = StrokeSubtle.copy(alpha = 0.7f),
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+            ),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            SlowDownViewModel.PITCH_STEPS.forEach { pitch ->
+                SpeedChip(
+                    label = formatPitchChip(pitch),
+                    onClick = { onPitch(pitch) },
+                    accent = NeonPink,
+                    selected = state.pitchSemitones == pitch,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -496,7 +563,7 @@ private fun TakesPanel(
         Spacer(Modifier.height(6.dp))
         if (takes.isEmpty()) {
             Text(
-                text = "Recorded riffs appear here. Record one in the Riff Recorder, then slow it down without changing its pitch.",
+                text = "Recorded riffs appear here. Record one in the Riff Recorder, then stretch its tempo or shift its pitch.",
                 style = MaterialTheme.typography.bodySmall.copy(color = TextGray),
             )
         } else {
@@ -543,7 +610,7 @@ private fun TakesPanel(
                                 )
                             }
                             Text(
-                                text = if (active) "LOADED" else "SLOW IT",
+                                text = if (active) "LOADED" else "LOAD",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = if (active) NeonCyan else TextDimGray,
                                     fontWeight = FontWeight.Bold,
