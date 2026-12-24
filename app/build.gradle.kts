@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.compose.ui.googlefonts)
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
+    implementation(libs.mlkit.text.recognition)
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
 }

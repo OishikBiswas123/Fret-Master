@@ -1,5 +1,6 @@
 package com.fretmaster.ui.transposer
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import com.fretmaster.data.repository.DraftStore
 import com.fretmaster.data.repository.SongRepository
 import com.fretmaster.data.repository.TransposerDraft
 import com.fretmaster.music.Notation
+import com.fretmaster.music.appendImportedText
 import com.fretmaster.music.chromaticRoots
 import com.fretmaster.music.detectPrefersFlats
 import com.fretmaster.music.isChordLine
@@ -19,6 +21,9 @@ import com.fretmaster.music.shortestSemitoneOffset
 import com.fretmaster.music.suggestedCapo
 import com.fretmaster.music.transposeNote
 import com.fretmaster.music.transposeText
+import com.fretmaster.ocr.ChartImportEngine
+import com.fretmaster.ocr.ChartImportResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -40,6 +45,9 @@ data class TransposerState(
     val currentTitle: String = "",
     val searchQuery: String = "",
     val pendingDelete: Song? = null,
+    val importing: Boolean = false,
+    val importStatus: String? = null,
+    val showImportDialog: Boolean = false,
 ) {
     val outputText: String
         get() = if (inputText.isBlank()) "" else transposeText(inputText, offset, notation)
@@ -76,6 +84,7 @@ data class TransposerState(
 class TransposerViewModel(
     private val repository: SongRepository,
     private val draftStore: DraftStore,
+    private val importEngine: ChartImportEngine,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TransposerState())
@@ -85,6 +94,8 @@ class TransposerViewModel(
     val messages = _messages.receiveAsFlow()
 
     private var draftJob: Job? = null
+    private var importJob: Job? = null
+    private var pendingImportUris: List<Uri> = emptyList()
 
     /**
      * Target key requested by the Scale Finder. It can only be resolved once a
@@ -194,6 +205,93 @@ class TransposerViewModel(
         }
         applyPendingTargetKey()
         persistDraft()
+    }
+
+    // ---- Screenshot / PDF import ----
+
+    /**
+     * Called with the files picked from the document picker. If the chart box
+     * already has text we ask whether to replace or append before reading.
+     */
+    fun onImportFilesPicked(uris: List<Uri>) {
+        if (uris.isEmpty() || _state.value.importing) return
+        if (_state.value.inputText.isBlank()) {
+            startImport(uris, replace = true)
+        } else {
+            pendingImportUris = uris
+            _state.update { it.copy(showImportDialog = true) }
+        }
+    }
+
+    fun confirmImportReplace() = confirmImport(replace = true)
+
+    fun confirmImportAppend() = confirmImport(replace = false)
+
+    fun cancelImportDialog() {
+        pendingImportUris = emptyList()
+        _state.update { it.copy(showImportDialog = false) }
+    }
+
+    /** Cancels an in-flight import; pages already read are discarded. */
+    fun cancelImport() {
+        importJob?.cancel()
+    }
+
+    private fun confirmImport(replace: Boolean) {
+        val uris = pendingImportUris
+        pendingImportUris = emptyList()
+        _state.update { it.copy(showImportDialog = false) }
+        if (uris.isNotEmpty()) startImport(uris, replace)
+    }
+
+    private fun startImport(uris: List<Uri>, replace: Boolean) {
+        _state.update { it.copy(importing = true, importStatus = "Opening files…") }
+        importJob = viewModelScope.launch {
+            try {
+                val result = importEngine.import(uris) { progress ->
+                    _state.update { it.copy(importStatus = progress.label) }
+                }
+                applyImportResult(result, replace)
+            } catch (_: CancellationException) {
+                _messages.trySend("Import cancelled")
+            } catch (_: Exception) {
+                _messages.trySend("Couldn't read the selected files")
+            } finally {
+                _state.update { it.copy(importing = false, importStatus = null) }
+                importJob = null
+            }
+        }
+    }
+
+    private fun applyImportResult(result: ChartImportResult, replace: Boolean) {
+        val imported = result.text.trim()
+        if (imported.isBlank()) {
+            _messages.trySend(result.problems.firstOrNull() ?: "No chord text found in the selected files")
+            return
+        }
+        val s = _state.value
+        val newText = if (replace || s.inputText.isBlank()) {
+            imported
+        } else {
+            appendImportedText(s.inputText, imported)
+        }
+        _state.update {
+            it.copy(
+                inputText = newText,
+                offset = if (replace) 0 else it.offset,
+            )
+        }
+        applyPendingTargetKey()
+        persistDraft()
+
+        val pagesLabel = if (result.pages == 1) "1 page" else "${result.pages} pages"
+        val filesLabel = if (result.files == 1) "1 file" else "${result.files} files"
+        val skipped = result.problems.size
+        val message = when {
+            skipped == 0 -> "Imported $pagesLabel from $filesLabel"
+            else -> "Imported $pagesLabel · $skipped file${if (skipped == 1) "" else "s"} skipped"
+        }
+        _messages.trySend(message)
     }
 
     fun showSaveDialog() {
@@ -344,6 +442,7 @@ class TransposerViewModel(
     override fun onCleared() {
         super.onCleared()
         draftJob?.cancel()
+        importJob?.cancel()
         writeDraftNow()
     }
 
@@ -353,6 +452,7 @@ class TransposerViewModel(
             return TransposerViewModel(
                 repository = SongRepository(app.dbHelper),
                 draftStore = DraftStore(app),
+                importEngine = ChartImportEngine(app),
             ) as T
         }
     }

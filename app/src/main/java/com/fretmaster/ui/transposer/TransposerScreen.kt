@@ -1,6 +1,8 @@
 package com.fretmaster.ui.transposer
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
@@ -35,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
@@ -102,6 +106,12 @@ fun TransposerScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        viewModel.onImportFilesPicked(uris)
+    }
+
     LaunchedEffect(initialOffset) {
         if (initialOffset != 0) viewModel.setOffset(initialOffset)
     }
@@ -149,7 +159,7 @@ fun TransposerScreen(
             StudioHeroPanel(
                 title = if (state.currentTitle.isBlank()) "Chord workspace" else state.currentTitle,
                 subtitle = if (state.currentTitle.isBlank()) {
-                    "Paste lyrics with chords, shift semitones, and keep the chart readable."
+                    "Paste a chart or import screenshots and PDFs, shift semitones, and keep it readable."
                 } else {
                     "Editing a saved song — saving will update it."
                 },
@@ -161,6 +171,12 @@ fun TransposerScreen(
                 onTextChange = viewModel::updateInput,
                 onClear = viewModel::clearInput,
                 onExample = viewModel::loadExample,
+                isImporting = state.importing,
+                importStatus = state.importStatus,
+                onImportClick = {
+                    importLauncher.launch(arrayOf("image/*", "application/pdf"))
+                },
+                onCancelImport = viewModel::cancelImport,
             )
             TransposePanel(
                 offset = state.offset,
@@ -200,6 +216,34 @@ fun TransposerScreen(
             isUpdate = state.currentSongId != null,
             onDismiss = viewModel::hideSaveDialog,
             onSave = viewModel::saveSong,
+        )
+    }
+    if (state.showImportDialog) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelImportDialog,
+            containerColor = CardSurface,
+            shape = StudioShape,
+            tonalElevation = 0.dp,
+            title = { Text("Add to existing chart?") },
+            text = {
+                Text("The Source chart already has text. Replace it with the imported chart, or add the import after the current text.")
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = viewModel::confirmImportAppend) {
+                        Text("Append", color = ElectricBlue)
+                    }
+                    Button(
+                        onClick = viewModel::confirmImportReplace,
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue),
+                    ) { Text("Replace") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelImportDialog) {
+                    Text("Cancel")
+                }
+            },
         )
     }
     if (state.showLibrary) {
@@ -244,6 +288,10 @@ private fun InputPanel(
     onTextChange: (String) -> Unit,
     onClear: () -> Unit,
     onExample: () -> Unit,
+    isImporting: Boolean,
+    importStatus: String?,
+    onImportClick: () -> Unit,
+    onCancelImport: () -> Unit,
 ) {
     StudioPanel(accent = ElectricBlue) {
         Row(
@@ -277,13 +325,52 @@ private fun InputPanel(
             maxLines = 12,
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "${text.length} characters",
-            style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
+        Spacer(Modifier.height(10.dp))
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.End,
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioPillButton(
+                text = if (isImporting) "Reading…" else "Import image / PDF",
+                icon = Icons.Default.AddPhotoAlternate,
+                accent = ElectricBlue,
+                onClick = { if (!isImporting) onImportClick() },
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${text.length} characters",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
+                textAlign = TextAlign.End,
+            )
+        }
+        if (isImporting) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = ElectricBlue,
+                trackColor = StrokeSubtle,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = importStatus ?: "Reading…",
+                    style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancelImport) {
+                    Text("Cancel", color = TextGray, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        } else {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Pick one or more screenshots, photos or PDFs — chord text is read on-device.",
+                style = MaterialTheme.typography.labelSmall.copy(color = TextGray),
+            )
+        }
     }
 }
 
